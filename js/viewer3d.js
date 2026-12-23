@@ -11,7 +11,7 @@ import * as M from './model.js';
 import * as SITE from './sitePolygon.js';
 import { computeHipRoof, faceVertices3D } from './roofModel.js';
 import { normalizeRoofSettings } from './roofSettings.js';
-import { getRoomType, getFurniture, openingHasGlass, openingMullionCount, isFoldingDoor, flooringForRoom, straightStairStepCount } from './catalog.js';
+import { getRoomType, getFurniture, openingHasGlass, openingMullionCount, isFoldingDoor, flooringForRoom, STAIR_TREADS, lShapeTreadSplit } from './catalog.js';
 import { tintVehicleBody, vehicleBodyColor } from './vehicleTint.js';
 import { buildBicycle3d } from './bicycleModel3d.js';
 import { buildPlant3d } from './plantModel3d.js';
@@ -781,9 +781,12 @@ export class Viewer3D {
     for (const s of (floor.stairs || [])) {
       const riseMM = M.stairRiseHeightMM(floor, upper);
       if (isOcc) {
-        const geo = new THREE.BoxGeometry(s.widthMM * MM, riseMM * MM, s.depthMM * MM);
+        // 階段の外形（L字などの空いている所は遮らない）を高さぶん押し出す
+        const shape = new THREE.Shape(M.stairOutlineLocal(s).map((p) => new THREE.Vector2(p.x * MM, p.z * MM)));
+        const geo = new THREE.ExtrudeGeometry(shape, { depth: riseMM * MM, bevelEnabled: false });
+        geo.rotateX(Math.PI / 2); // 形の (x, y) → (x, z)、厚みは下向き
         const mesh = new THREE.Mesh(geo, OCCLUDER_MAT);
-        mesh.position.set(s.x * MM, (riseMM * MM) / 2, s.z * MM);
+        mesh.position.set(s.x * MM, riseMM * MM, s.z * MM);
         mesh.rotation.y = -((s.rotationDeg || 0) * Math.PI) / 180;
         mesh.userData = { roomId: null, kind: 'stair' };
         fg.add(mesh);
@@ -1495,8 +1498,8 @@ export class Viewer3D {
   _buildLWinderStair3D(group, w, d, h, mat, riserMat, mirror) {
     const s = Math.min(w, d);
     const straightLen = d - s;
-    const nStraight = straightLen > 0.05 ? Math.max(1, Math.round(straightLen / 0.23)) : 0;
-    const nSteps = nStraight + 3;
+    const nStraight = straightLen > 0.05 ? STAIR_TREADS.lWinder : 0;
+    const nSteps = nStraight + 4; // 蹴上の数（最後は上階の床へ）
     const stepH = h / nSteps;
     const stepD = nStraight ? straightLen / nStraight : 0;
     const treadThick = 0.04;
@@ -1519,6 +1522,7 @@ export class Viewer3D {
       [pivot, p(0, -d / 2), p(w / 2, -d / 2)],
     ];
     winders.forEach((pts, j) => this._addStairPolyTread(group, pts, stepH * (nStraight + 1 + j), mat, treadThick));
+    this._addStairRiser(group, sx * w / 2, h - stepH / 2, -d / 2 + s / 2, 0.012, stepH, s * 0.96, riserMat);
   }
 
   /**
@@ -1528,8 +1532,8 @@ export class Viewer3D {
   _buildLWinderBottomStair3D(group, w, d, h, mat, riserMat, mirror) {
     const s = Math.min(w, d);
     const straightLen = d - s;
-    const nStraight = straightLen > 0.05 ? straightStairStepCount(straightLen / MM) : 0;
-    const nSteps = nStraight + 3;
+    const nStraight = straightLen > 0.05 ? STAIR_TREADS.lWinder : 0;
+    const nSteps = nStraight + 4; // 蹴上の数（最後は上階の床へ）
     const stepH = h / nSteps;
     const stepD = nStraight ? straightLen / nStraight : 0;
     const treadThick = 0.04;
@@ -1552,6 +1556,7 @@ export class Viewer3D {
       this._addStairTread(group, 0, y, z, treadW, stepD * 0.92, mat, treadThick);
       this._addStairRiser(group, 0, stepH * (3 + i) + stepH / 2, yW - stepD * i, treadW, stepH, 0.012, riserMat);
     }
+    this._addStairRiser(group, 0, h - stepH / 2, -d / 2, treadW, stepH, 0.012, riserMat);
   }
 
   /**
@@ -1561,8 +1566,8 @@ export class Viewer3D {
   _buildUWinderStair3D(group, w, d, h, mat, riserMat, mirror) {
     const s = Math.min(w, d / 2);
     const straightLen = d - s * 2;
-    const nStraight = straightLen > 0.05 ? straightStairStepCount(straightLen / MM) : 0;
-    const nSteps = nStraight + 6;
+    const nStraight = straightLen > 0.05 ? STAIR_TREADS.uWinder : 0;
+    const nSteps = nStraight + 7; // 蹴上の数（最後は上階の床へ）
     const stepH = h / nSteps;
     const stepD = nStraight ? straightLen / nStraight : 0;
     const treadThick = 0.04;
@@ -1594,6 +1599,7 @@ export class Viewer3D {
       [pivotT, p(0, -d / 2), p(w / 2, -d / 2)],
     ];
     upper.forEach((pts, j) => this._addStairPolyTread(group, pts, stepH * (nStraight + 4 + j), mat, treadThick));
+    this._addStairRiser(group, sx * w / 2, h - stepH / 2, -d / 2 + s / 2, 0.012, stepH, s * 0.96, riserMat);
   }
 
   /**
@@ -1601,9 +1607,9 @@ export class Viewer3D {
    * 最後の段が上階の床と同じ高さ。mirror なら −X 辺から出入りする（左右反転）。
    */
   _buildUOpenStair3D(group, w, d, h, mat, riserMat, mirror) {
-    const nRun = straightStairStepCount((w / 2) / MM);
-    const nMid = straightStairStepCount((d / 3) / MM);
-    const nSteps = nRun + 3 + nMid + 3 + nRun;
+    const nRun = STAIR_TREADS.uOpenLeg;
+    const nMid = STAIR_TREADS.uOpenLeg;
+    const nSteps = nRun + 3 + nMid + 3 + nRun + 1; // 蹴上の数（最後は上階の床へ）
     const stepH = h / nSteps;
     const stepX = (w / 2) / nRun;
     const stepZ = (d / 3) / nMid;
@@ -1654,16 +1660,17 @@ export class Viewer3D {
       this._addStairTread(group, x, stepH * (topBase + i + 1) - treadThick / 2, -d / 2 + bandD / 2, stepX * 0.92, bandD * 0.96, mat, treadThick);
       this._addStairRiser(group, sx * stepX * i, stepH * (topBase + i) + stepH / 2, -d / 2 + bandD / 2, 0.012, stepH, bandD * 0.96, riserMat);
     }
+    this._addStairRiser(group, sx * w / 2, h - stepH / 2, -d / 2 + bandD / 2, 0.012, stepH, bandD * 0.96, riserMat);
   }
 
   _buildStraightStair3D(group, w, d, h, mat, riserMat) {
-    const nSteps = straightStairStepCount(d / MM); // 2D の記号と同じ段の数
-    const stepH = h / nSteps;
-    const stepD = d / nSteps;
+    const nTreads = STAIR_TREADS.straight; // 2D の記号と同じ段の数
+    const stepH = h / (nTreads + 1); // 最後の 1 段ぶんは上階の床へ上がる
+    const stepD = d / nTreads;
     const treadThick = 0.04;
     const treadW = w * 0.96;
 
-    for (let i = 0; i < nSteps; i++) {
+    for (let i = 0; i < nTreads; i++) {
       const y = stepH * (i + 1) - treadThick / 2;
       const z = d / 2 - stepD * (i + 0.5);
       this._addStairTread(group, 0, y, z, treadW, stepD * 0.92, mat, treadThick);
@@ -1673,38 +1680,42 @@ export class Viewer3D {
         this._addStairRiser(group, 0, ry, rz, treadW, stepH, 0.012, riserMat);
       }
     }
-    // 上階床面と同じ高さの最上段
-    this._addStairTread(group, 0, h - treadThick / 2, -d / 2 + stepD * 0.46, treadW, stepD * 0.88, mat, treadThick);
+    // 最上段から上階の床への蹴上
+    this._addStairRiser(group, 0, h - stepH / 2, -d / 2, treadW, stepH, 0.012, riserMat);
   }
 
-  _buildLStair3D(group, w, d, h, mat) {
-    const nSteps = Math.max(6, Math.min(16, Math.round((d + w) / 0.28)));
-    const nV = Math.max(3, Math.round(nSteps * 0.6));
-    const nH = Math.max(2, nSteps - nV);
-    const stepH = h / nSteps;
+  /**
+   * L字: +X 側の通路を +Z から直進し、角の正方形（通路の幅）を 45° の回り段 2 段で曲がって −X へ直進する。
+   * 最後の 1 段ぶんは上階の床へ上がる。mirror なら右に曲がる（左右反転）。
+   */
+  _buildLStair3D(group, w, d, h, mat, riserMat, s, { nV, nH }, mirror) {
+    const sx = mirror ? -1 : 1;
+    const p = (x, z) => ({ x: x * sx, z });
+    const xC = w / 2 - s; // 上の通路と角の境
+    const zC = -d / 2 + s; // 下の通路と角の境
+    const lenV = d - s;
+    const lenH = w - s;
+    const stepH = h / (STAIR_TREADS.lShape + 3); // 回り段 2 段と、上階の床へ上がる 1 段
+    const stepV = nV ? lenV / nV : 0;
+    const stepW = nH ? lenH / nH : 0;
     const treadThick = 0.04;
-    const runW = w * 0.48;
-    const run1D = d * 0.5;
-    const stepD1 = run1D / nV;
-    const stepW2 = w / nH;
+    const runW = s * 0.96;
 
     for (let i = 0; i < nV; i++) {
-      const y = stepH * (i + 1) - treadThick / 2;
-      const z = d / 2 - stepD1 * (i + 0.5);
-      this._addStairTread(group, -w / 4, y, z, runW, stepD1 * 0.92, mat, treadThick);
+      this._addStairTread(group, sx * (w / 2 - s / 2), stepH * (i + 1) - treadThick / 2, d / 2 - stepV * (i + 0.5), runW, stepV * 0.92, mat, treadThick);
+      if (i > 0) this._addStairRiser(group, sx * (w / 2 - s / 2), stepH * i + stepH / 2, d / 2 - stepV * i, runW, stepH, 0.012, riserMat);
     }
-
-    const landY = stepH * nV - treadThick / 2;
-    this._addStairTread(group, -w / 4, landY, 0, runW, runW * 0.95, mat, treadThick);
-
+    const pivot = p(xC, zC); // 内側の角
+    const winders = [
+      [pivot, p(w / 2, zC), p(w / 2, -d / 2)],
+      [pivot, p(w / 2, -d / 2), p(xC, -d / 2)],
+    ];
+    winders.forEach((pts, j) => this._addStairPolyTread(group, pts, stepH * (nV + 1 + j), mat, treadThick));
     for (let i = 0; i < nH; i++) {
-      const stepIdx = nV + i + 1;
-      const y = stepH * stepIdx - treadThick / 2;
-      const x = -stepW2 * (i + 0.5);
-      this._addStairTread(group, x, y, 0, stepW2 * 0.92, runW * 0.92, mat, treadThick);
+      this._addStairTread(group, sx * (xC - stepW * (i + 0.5)), stepH * (nV + 3 + i) - treadThick / 2, -d / 2 + s / 2, stepW * 0.92, runW, mat, treadThick);
+      this._addStairRiser(group, sx * (xC - stepW * i), stepH * (nV + 2 + i) + stepH / 2, -d / 2 + s / 2, 0.012, stepH, runW, riserMat);
     }
-    // 上階接続の最上段（出口側）
-    this._addStairTread(group, -w / 2 + stepW2 * 0.46, h - treadThick / 2, 0, stepW2 * 0.88, runW * 0.88, mat, treadThick);
+    this._addStairRiser(group, -sx * w / 2, h - stepH / 2, -d / 2 + s / 2, 0.012, stepH, runW, riserMat);
   }
 
   /** U字折返し: 向かって左側から登り、踊り場で折り返して右側を登る。mirror なら右側から登る（左右反転） */
@@ -1780,7 +1791,7 @@ export class Viewer3D {
    * @param {Set<number>} [skipEdges] 外壁を立てた辺（内側の囲い壁は省く）
    * @param {boolean} [mirror] L字（回り段）を左右反転しているか
    */
-  _addStairEnclosureWalls(group, w, d, h, stairType, wallMat, skipEdges = new Set(), mirror = false) {
+  _addStairEnclosureWalls(group, w, d, h, stairType, wallMat, skipEdges = new Set(), mirror = false, legW = 0) {
     const t = 0.12;
     const wh = h;
     // edge: この囲い壁が沿う階段の辺（0 = −Z, 1 = +X, 2 = +Z, 3 = −X）
@@ -1843,10 +1854,13 @@ export class Viewer3D {
     }
 
     if (stairType === 'l_shape') {
-      // 登り口 +Z・出口 −X は開口。−Z 背壁と +X 上段のみ囲う
-      panel(3, -w / 2 - t / 2, d / 4, t, d / 2);
-      panel(1, w / 2 + t / 2, -d / 4, t, d / 2);
-      panel(0, -w / 4, -d / 2 - t / 2, w / 2, t);
+      // 登り口（下の通路の端）と出口（上の通路の端）は開口。外側の 2 辺と、空いている角の 2 辺を囲う
+      const sx = mirror ? -1 : 1;
+      panel(mirror ? 3 : 1, sx * (w / 2 + t / 2), 0, t, d);
+      panel(0, 0, -d / 2 - t / 2, w, t);
+      // 空いている角の壁は外壁の有無によらず立てる（辺番号なし）
+      panel(-1, sx * (w / 2 - legW - t / 2), legW / 2, t, d - legW);
+      panel(-1, -sx * legW / 2, -d / 2 + legW + t / 2, w - legW, t);
       return;
     }
 
@@ -1895,7 +1909,8 @@ export class Viewer3D {
         this._buildUOpenStair3D(group, w, d, h, mat, riserMat, !!stair.mirror);
         break;
       case 'l_shape':
-        this._buildLStair3D(group, w, d, h, mat);
+        this._buildLStair3D(group, w, d, h, mat, riserMat, M.stairLegWidthMM(stair) * MM,
+          lShapeTreadSplit(stair.widthMM, stair.depthMM, M.stairLegWidthMM(stair)), !!stair.mirror); // 振り分けは 2D と同じく mm で計算
         break;
       case 'u_shape':
         this._buildUStair3D(group, w, d, h, mat, !!stair.mirror);
@@ -1906,7 +1921,7 @@ export class Viewer3D {
     }
 
     const exteriorEdges = this._addStairExteriorWalls(group, stair, h, sourceFloor, this._materials.wall);
-    this._addStairEnclosureWalls(group, w, d, h, stairType, wallMat, exteriorEdges, !!stair.mirror);
+    this._addStairEnclosureWalls(group, w, d, h, stairType, wallMat, exteriorEdges, !!stair.mirror, M.stairLegWidthMM(stair) * MM);
     return group;
   }
 

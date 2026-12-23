@@ -832,7 +832,7 @@ export class Editor2D {
       return;
     }
     if (tool === 'stair') {
-      this._placeStair(M.snapPoint(w, this._snapDiv()));
+      this._placeStair(w);
       return;
     }
     if (tool === 'opening') {
@@ -1008,7 +1008,7 @@ export class Editor2D {
           };
           return;
         }
-        if (M.pointInOrientedRect(w, s.x, s.z, s.widthMM, s.depthMM, s.rotationDeg || 0)) {
+        if (M.pointOnStair(w, s)) {
           this.drag = {
             kind: 'move-stair', id: s.id, startW: w, ox: s.x, oz: s.z,
             ...this._clickStartMeta(sx, sy),
@@ -1345,8 +1345,8 @@ export class Editor2D {
     if (d.kind === 'move-stair') {
       const s = (this._floor().stairs || []).find((x) => x.id === d.id);
       if (s) {
-        s.x = M.snap(d.ox + (w.x - d.startW.x), this._snapDiv());
-        s.z = M.snap(d.oz + (w.z - d.startW.z), this._snapDiv());
+        const moved = { x: d.ox + (w.x - d.startW.x), z: d.oz + (w.z - d.startW.z) };
+        Object.assign(s, M.snapStairCenter(moved, s, this._snapDiv()));
         this.draw();
       }
       return;
@@ -1520,6 +1520,10 @@ export class Editor2D {
           const o = (floor.openings || []).find((x) => x.id === d.id);
           const wall = floor.walls.find((w) => w.id === d.wallId);
           if (o && wall) this._syncDoorSwingFromFlips(o, wall);
+        }
+        if (d.kind === 'rotate-stair') {
+          const s = (floor.stairs || []).find((x) => x.id === d.id);
+          if (s && s.rotationDeg !== d.origRotationDeg) Object.assign(s, M.snapStairCenter(s, s, this._snapDiv()));
         }
         if (d.kind === 'move-stair' || d.kind === 'move-stair-edge' || d.kind === 'rotate-stair') {
           M.syncStairWallOpenings(floor, this._plan());
@@ -1816,7 +1820,7 @@ export class Editor2D {
       const s = (floor.stairs || []).find((x) => x.id === sel.id);
       if (!s) return false;
       if (this._stairRotateHandleHit(s, sx, sy)) return true;
-      return M.pointInOrientedRect(w, s.x, s.z, s.widthMM, s.depthMM, s.rotationDeg || 0);
+      return M.pointOnStair(w, s);
     }
     if (sel.kind === 'partition') {
       const p = (floor.partitions || []).find((x) => x.id === sel.id);
@@ -2057,8 +2061,9 @@ export class Editor2D {
         x: p.x, z: p.z,
         widthMM: def.defaultW,
         depthMM: def.defaultD,
-        rotationDeg: 0,
+        rotationDeg: def.defaultRotationDeg || 0,
       };
+      Object.assign(s, M.snapStairCenter(p, s, this._snapDiv()));
       floor.stairs.push(s);
       this.ui.selection = { kind: 'stair', id: s.id };
       M.syncStairWallOpenings(floor, this._plan());
@@ -2305,8 +2310,7 @@ export class Editor2D {
         pasted = true;
       } else if (kind === 'stair') {
         data.id = M.uid('st');
-        data.x = M.snap((data.x ?? 0) + dx, snap);
-        data.z = M.snap((data.z ?? 0) + dz, snap);
+        Object.assign(data, M.snapStairCenter({ x: (data.x ?? 0) + dx, z: (data.z ?? 0) + dz }, data, snap));
         if (!floor.stairs) floor.stairs = [];
         floor.stairs.push(data);
         this.ui.selection = { kind: 'stair', id: data.id };
@@ -2386,7 +2390,10 @@ export class Editor2D {
     this.store.update((plan) => {
       const floor = M.getFloor(plan, this.ui.floorId);
       const s = (floor.stairs || []).find((x) => x.id === sel.id);
-      if (s) s.rotationDeg = (((s.rotationDeg || 0) + deg) % 360 + 360) % 360;
+      if (s) {
+        s.rotationDeg = (((s.rotationDeg || 0) + deg) % 360 + 360) % 360;
+        Object.assign(s, M.snapStairCenter(s, s, this._snapDiv()));
+      }
       M.syncStairWallOpenings(floor, this._plan());
     });
     this.onUI();

@@ -1194,6 +1194,7 @@ function buildPropsContent() {
         stair.type = newDef.id;
         stair.widthMM = newDef.defaultW;
         stair.depthMM = newDef.defaultD;
+        Object.assign(stair, M.snapStairCenter(stair, stair, store.current().meta.snapDivisions || 4));
       });
     });
     body.appendChild(field('種別変更', typeSel));
@@ -1219,7 +1220,7 @@ function buildPropsContent() {
         ? `登り口（${s.mirror ? '右' : '左'}）`
         : s.type === 'u_winder' || s.type === 'u_open'
           ? `出入り口の側（${s.mirror ? '左' : '右'}）`
-          : `曲がる向き（${s.mirror ? '左' : '右'}）`;
+          : `曲がる向き（${!!s.mirror === (s.type === 'l_shape') ? '右' : '左'}）`; // L字階段は反転なしで左へ曲がる
       body.appendChild(field(flipLabel, flip));
     }
 

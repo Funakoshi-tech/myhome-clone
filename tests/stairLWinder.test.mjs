@@ -27,10 +27,10 @@ function openingCenter(floor, op) {
   return { x: w.start.x + (w.end.x - w.start.x) * t, z: w.start.z + (w.end.z - w.start.z) * t };
 }
 
-test('既定の大きさは 1P × 3P', () => {
+test('既定の大きさは 1P × 3.5P', () => {
   const def = getStairType('l_winder');
   assert.equal(def.defaultW, M.P_MM);
-  assert.equal(def.defaultD, 3 * M.P_MM);
+  assert.equal(def.defaultD, 3.5 * M.P_MM);
 });
 
 test('出口は +X 辺の上端（回り段の正方形）だけ。左右反転で −X 辺の上端', () => {
@@ -77,10 +77,10 @@ function floorWithBottom(stair) {
   return floor;
 }
 
-test('下で回る: 既定は 1P × 3P、左右反転できる', () => {
+test('下で回る: 既定は 1P × 3.5P、左右反転できる', () => {
   const def = getStairType('l_winder_bottom');
   assert.equal(def.defaultW, M.P_MM);
-  assert.equal(def.defaultD, 3 * M.P_MM);
+  assert.equal(def.defaultD, 3.5 * M.P_MM);
   assert.ok(stairCanMirror('l_winder_bottom') && stairCanMirror('l_winder') && !stairCanMirror('straight'));
 });
 

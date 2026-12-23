@@ -230,15 +230,32 @@ export function tsuboCount(areaM2) {
 /** 階段フットプリント面積（m²） */
 export function stairFootprintAreaM2(stair) {
   const area = (stair.widthMM || 0) * (stair.depthMM || 0);
+  if (stair.type === 'l_shape') {
+    const s = stairLegWidthMM(stair);
+    return mm2ToM2(area - (stair.widthMM - s) * (stair.depthMM - s)); // L字は角の内側が空く
+  }
   return mm2ToM2(stair.type === 'u_open' ? area * 5 / 6 : area); // コの字（中央が空く）は 1/2 × 1/3 が空く
 }
 
 /** 階段がどの部屋にあるかを調べる点。ふつうは中心。中央が空くコの字は中心が階段の縁なので、中央の直進部の中心 */
 export function stairProbePoint(stair) {
-  if (stair.type !== 'u_open') return { x: stair.x, z: stair.z };
+  if (stair.type !== 'u_open' && stair.type !== 'l_shape') return { x: stair.x, z: stair.z };
   const rad = (stair.rotationDeg || 0) * Math.PI / 180;
-  const lx = (stair.mirror ? 1 : -1) * (stair.widthMM || 0) / 4;
-  return { x: stair.x + lx * Math.cos(rad), z: stair.z + lx * Math.sin(rad) };
+  const cos = Math.cos(rad);
+  const sin = Math.sin(rad);
+  let lx = (stair.mirror ? 1 : -1) * (stair.widthMM || 0) / 4;
+  let lz = 0;
+  if (stair.type === 'l_shape') { // 角の正方形の中心
+    const s = stairLegWidthMM(stair);
+    lx = (stair.mirror ? -1 : 1) * ((stair.widthMM || 0) - s) / 2;
+    lz = (s - (stair.depthMM || 0)) / 2;
+  }
+  return { x: stair.x + lx * cos - lz * sin, z: stair.z + lx * sin + lz * cos };
+}
+
+/** L字階段の通路の幅（mm）。ふつうは 1P で、それより小さくしたときは幅・奥行に合わせる */
+export function stairLegWidthMM(stair) {
+  return Math.min(P_MM, stair.widthMM || 0, stair.depthMM || 0);
 }
 
 /** 階段の代表点が部屋ポリゴン内にあるか */
@@ -1043,7 +1060,7 @@ export function getUpperFloor(plan, floorId) {
 export function stairOpenEdgeIndices(stair) {
   const type = stair.type || 'straight';
   switch (type) {
-    case 'l_shape': return [2, 3];       // 登り口 +Z / 出口 −X
+    case 'l_shape': return [2, stair.mirror ? 1 : 3]; // 登り口 +Z / 出口は横の辺の上端（stairOpenEdgeSpans）
     case 'u_shape': return [0, 2];       // 出口 −Z / 登り口 +Z
     case 'l_winder': return [2, stair.mirror ? 3 : 1]; // 登り口 +Z / 出口は横の辺の上端（stairOpenEdgeSpans）
     case 'l_winder_bottom': return [stair.mirror ? 3 : 1, 0]; // 登り口は横の辺の下端（stairOpenEdgeSpans）/ 出口 −Z
@@ -1075,6 +1092,15 @@ export function stairOpenEdgeSpans(stair) {
     const low = { edge, t0: 1 - frac, t1: 1 };
     const high = { edge, t0: 0, t1: frac };
     return stair.mirror ? [high, low] : [low, high]; // [登り口, 出口]
+  }
+  if (type === 'l_shape') {
+    const s = stairLegWidthMM(stair);
+    const fx = Math.min(1, s / (stair.widthMM || 1));
+    const fz = Math.min(1, s / (stair.depthMM || 1));
+    // +Z 辺は +X → −X の向き。−X 辺は下端 → 上端、+X 辺は上端 → 下端
+    return stair.mirror
+      ? [{ edge: 2, t0: 1 - fx, t1: 1 }, { edge: 1, t0: 0, t1: fz }]
+      : [{ edge: 2, t0: 0, t1: fx }, { edge: 3, t0: 1 - fz, t1: 1 }];
   }
   if (type === 'l_winder' || type === 'l_winder_bottom') {
     const frac = Math.min(1, stairWinderSizeMM(stair) / (stair.depthMM || 1));
@@ -1148,6 +1174,16 @@ export function stairExteriorWallSpans(stair, floor) {
   );
   const covers = _stairCoverSegments(floor);
   const notchEdge = stair.type === 'u_open' ? (stair.mirror ? 3 : 1) : -1;
+  // L字の空いている角に面した区間（下の辺と横の辺の一部）
+  const leg = stair.type === 'l_shape' ? stairLegWidthMM(stair) : 0;
+  const inLNotch = (edge, t) => {
+    if (stair.type !== 'l_shape') return false;
+    const fx = leg / (stair.widthMM || 1);
+    const fz = leg / (stair.depthMM || 1);
+    if (edge === 2) return stair.mirror ? t < 1 - fx : t > fx;
+    if (!stair.mirror) return edge === 3 && t < 1 - fz;
+    return edge === 1 && t > fz;
+  };
   const spans = [];
   for (let edge = 0; edge < 4; edge++) {
     const a = corners[edge];
@@ -1168,6 +1204,7 @@ export function stairExteriorWallSpans(stair, floor) {
     const isExterior = (i) => {
       const t = (i + 0.5) / n;
       if (notchEdge === edge && t > 1 / 3 && t < 2 / 3) return false; // 空いている所に辺は無い（囲い壁は 3D 側で立てる）
+      if (inLNotch(edge, t)) return false;
       const p = { x: a.x + ux * len * t, z: a.z + uz * len * t };
       if (covered.some((c) => _alongsideSegment(p, c, STAIR_EXT_COVER_TOL_MM))) return false;
       const probe = { x: p.x + nx * STAIR_EXT_PROBE_MM, z: p.z + nz * STAIR_EXT_PROBE_MM };
@@ -1322,10 +1359,16 @@ export function stairFootprintCorners(stair) {
   }));
 }
 
-/** 階段の外形（階段ローカル座標 mm。回転前）。中央が空くコの字だけ凹んだ形で、他は矩形 */
+/** 階段の外形（階段ローカル座標 mm。回転前）。L字と中央が空くコの字は凹んだ形で、他は矩形 */
 export function stairOutlineLocal(stair) {
   const hw = (stair.widthMM || 0) / 2;
   const hd = (stair.depthMM || 0) / 2;
+  if (stair.type === 'l_shape') {
+    const s = stairLegWidthMM(stair);
+    const mx = stair.mirror ? -1 : 1;
+    return [[-hw, -hd], [hw, -hd], [hw, hd], [hw - s, hd], [hw - s, s - hd], [-hw, s - hd]]
+      .map(([x, z]) => ({ x: x * mx, z }));
+  }
   if (stair.type !== 'u_open') {
     return [{ x: -hw, z: -hd }, { x: hw, z: -hd }, { x: hw, z: hd }, { x: -hw, z: hd }];
   }
@@ -1334,7 +1377,7 @@ export function stairOutlineLocal(stair) {
     .map(([x, z]) => ({ x: x * sx, z }));
 }
 
-/** 階段が実際に占める外形（世界座標 mm）。中央が空くコの字は凹んだ形。辺の番号を使う処理は stairFootprintCorners を使う */
+/** 階段が実際に占める外形（世界座標 mm）。L字と中央が空くコの字は凹んだ形。辺の番号を使う処理は stairFootprintCorners を使う */
 export function stairOutlinePolygon(stair) {
   const rad = (stair.rotationDeg || 0) * Math.PI / 180;
   const cos = Math.cos(rad);
@@ -1345,10 +1388,27 @@ export function stairOutlinePolygon(stair) {
   }));
 }
 
-/** 点が階段の上にあるか（中央が空くコの字の空いている所は含まない） */
+/**
+ * 階段の中心を、外形の角がグリッドに乗る位置へ合わせる。
+ * 中心そのものを合わせると、3.5P のように半端な長さの階段は辺がグリッドからずれる。
+ * 直角でない向きでは角がそろわないので中心を合わせる。
+ * ちょうど中間のときは向きによって寄せる側を変え、90° 回転を繰り返しても位置が流れないようにする。
+ */
+export function snapStairCenter(pt, stair, snapDivisions) {
+  const deg = (((stair.rotationDeg || 0) % 360) + 360) % 360;
+  if (deg % 90 !== 0) return snapPoint(pt, snapDivisions);
+  const turned = deg % 180 !== 0;
+  const hx = (turned ? stair.depthMM : stair.widthMM) / 2;
+  const hz = (turned ? stair.widthMM : stair.depthMM) / 2;
+  const u = snapUnit(snapDivisions);
+  const fit = (v) => u * (turned ? Math.floor(v / u + 0.5) : Math.ceil(v / u - 0.5));
+  return { x: fit(pt.x - hx) + hx, z: fit(pt.z - hz) + hz };
+}
+
+/** 点が階段の上にあるか（L字と中央が空くコの字の空いている所は含まない） */
 export function pointOnStair(pt, stair) {
   if (!pointInOrientedRect(pt, stair.x, stair.z, stair.widthMM, stair.depthMM, stair.rotationDeg || 0)) return false;
-  return stair.type !== 'u_open' || pointInPolygon(pt, stairOutlinePolygon(stair));
+  return (stair.type !== 'u_open' && stair.type !== 'l_shape') || pointInPolygon(pt, stairOutlinePolygon(stair));
 }
 
 /** 下階から上階へ突き抜ける階段の高さ（mm） */
@@ -1412,6 +1472,7 @@ export function normalizePlan(plan) {
     remapOpeningWallIds(floor, oldWalls);
   }
   for (const floor of out.floors) {
+    refreshStaleLShapeOpenings(floor, out);
     applyWallHeights(floor);
     // 旧データ: 外壁に開いてしまった階段の自動間口を取り除く
     floor.openings = floor.openings.filter((op) => {
@@ -1427,6 +1488,27 @@ export function normalizePlan(plan) {
     }
   }
   return out;
+}
+
+/**
+ * 旧データ: L字階段は形が変わったので、今の出入口に合わない自動間口が残っていれば付け直す。
+ * 合っている間口（と、利用者が削除して無い間口）はそのままにする。
+ */
+function refreshStaleLShapeOpenings(floor, plan) {
+  for (const stair of floor.stairs.filter((s) => s.type === 'l_shape')) {
+    const current = floor.openings.filter((op) => op.autoStairId === stair.id);
+    if (!current.length) continue;
+    const probe = { ...floor, stairs: [stair], openings: [] };
+    syncStairWallOpenings(probe, plan);
+    const same = (a, b) => a.wallEdgeKey === b.wallEdgeKey
+      && Math.abs(a.offsetMM - b.offsetMM) < 1 && Math.abs(a.widthMM - b.widthMM) < 1;
+    const stale = current.some((op) => {
+      const wall = floor.walls.find((w) => w.id === op.wallId);
+      const key = op.wallEdgeKey || (wall && wallEdgeKeyFromWall(wall));
+      return !probe.openings.some((p) => same({ ...op, wallEdgeKey: key }, p));
+    });
+    if (stale) floor.openings = [...floor.openings.filter((op) => op.autoStairId !== stair.id), ...probe.openings];
+  }
 }
 
 /** site.backgroundImage の正規化（既存 null はそのまま） */

@@ -1,7 +1,7 @@
 // stairDraw2d.js — 2D 階段シンボル描画（エディタ・サムネイル共通）
 
-import { getStairType, straightStairStepCount, stairCanMirror } from './catalog.js';
-import { stairOutlineLocal } from './model.js';
+import { getStairType, STAIR_TREADS, lShapeTreadSplit, stairCanMirror } from './catalog.js';
+import { stairOutlineLocal, stairLegWidthMM } from './model.js';
 
 function arrowPx(ctx, x1, y1, x2, y2) {
   ctx.strokeStyle = 'rgba(60,40,20,0.85)';
@@ -40,48 +40,64 @@ function stairStraight(ctx, hw, hd, n) {
   ctx.fill(); // arrowPx が塗りの色を設定済み
 }
 
-function stairLShape(ctx, hw, hd, n) {
+/**
+ * L字: +X 側の通路を +Z（下）から直進し、角の正方形（一辺 s）を 45° の回り段 2 段で左へ曲がって、
+ * 上の通路を −X へ直進する。角の内側は空き。右に曲がる形（stair.mirror）は呼び出し側で左右反転して描く。
+ */
+function stairLShape(ctx, hw, hd, s, { nV, nH }, wallPx) {
   const col = 'rgba(100,80,45,0.72)';
-  ctx.lineWidth = 1.5;
-  ctx.strokeStyle = 'rgba(100,80,45,0.90)';
-  ctx.beginPath();
-  ctx.moveTo(0, hd);
-  ctx.lineTo(0, 0);
-  ctx.lineTo(-hw, 0);
-  ctx.stroke();
-  const nV = Math.max(2, Math.round(n * 0.6));
+  const xC = hw - s; // 上の通路と角の境
+  const yC = -hd + s; // 下の通路と角の境
+  const lenV = hd - yC;
+  const lenH = xC + hw;
   ctx.lineWidth = 1;
   ctx.strokeStyle = col;
-  for (let i = 1; i < nV; i++) {
-    const y = -hd + (hd * i) / nV;
+  const line = (x1, y1, x2, y2) => {
     ctx.beginPath();
-    ctx.moveTo(-hw, y);
-    ctx.lineTo(0, y);
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2, y2);
     ctx.stroke();
+  };
+  for (let i = 0; i <= nV; i++) {
+    const y = yC + (nV ? (lenV * i) / nV : 0);
+    line(xC, y, hw, y);
   }
-  const nH = Math.max(2, Math.round(n * 0.4));
-  for (let i = 1; i < nH; i++) {
-    const x = (hw * i) / nH;
-    ctx.beginPath();
-    ctx.moveTo(x, -hd);
-    ctx.lineTo(x, 0);
-    ctx.stroke();
+  for (let i = 0; i <= nH; i++) {
+    const x = xC - (nH ? (lenH * i) / nH : 0);
+    line(x, -hd, x, yC);
   }
+  line(xC, yC, hw, -hd); // 角の回り段 2 段の境
+  // 空いている角を囲う壁（3D の囲い壁と同じ位置）
+  ctx.strokeStyle = '#4a5260';
+  ctx.lineWidth = wallPx;
+  ctx.lineCap = 'butt';
+  ctx.beginPath();
+  ctx.moveTo(xC - wallPx / 2, hd);
+  ctx.lineTo(xC - wallPx / 2, yC + wallPx / 2);
+  ctx.lineTo(-hw, yC + wallPx / 2);
+  ctx.stroke();
+  // 上り方向
+  const cx = hw - s / 2;
+  const cy = -hd + s / 2;
   ctx.lineWidth = 1.5;
-  arrowPx(ctx, -hw * 0.5, hd * 0.65, -hw * 0.5, -hd * 0.5);
+  ctx.strokeStyle = 'rgba(60,40,20,0.85)';
+  line(cx, hd, cx, cy);
+  arrowPx(ctx, cx, cy, -hw, cy);
+  ctx.beginPath();
+  ctx.arc(cx, hd, 2.5, 0, Math.PI * 2);
+  ctx.fill(); // arrowPx が塗りの色を設定済み
 }
 
 /**
  * L字（回り段）: +Z（下）から直進し、最上部の正方形（一辺 s = 短辺）を回り段 3 段で右へ曲がって +X 辺の上端から抜ける。
  * 左に曲がる形（stair.mirror）は呼び出し側で左右反転して描く。
  */
-function stairLWinder(ctx, hw, hd, n) {
+function stairLWinder(ctx, hw, hd, k) {
   const col = 'rgba(100,80,45,0.72)';
   const s = Math.min(hw * 2, hd * 2);
   const yW = -hd + s; // 直進部と回り段の境
   ctx.lineWidth = 1;
   ctx.strokeStyle = col;
-  const k = Math.max(1, Math.round(n * (hd - yW) / (hd * 2)));
   for (let i = 0; i < k; i++) {
     const y = yW + ((hd - yW) * i) / k;
     ctx.beginPath();
@@ -114,13 +130,12 @@ function stairLWinder(ctx, hw, hd, n) {
  * L字（下で回る）: +X 辺の下端から入り、最下部の正方形（一辺 s = 短辺）を回り段 3 段で曲がって、
  * 上（−Z）へ直進して上の辺から抜ける。左から入る形（stair.mirror）は呼び出し側で左右反転して描く。
  */
-function stairLWinderBottom(ctx, hw, hd, n) {
+function stairLWinderBottom(ctx, hw, hd, k) {
   const col = 'rgba(100,80,45,0.72)';
   const s = Math.min(hw * 2, hd * 2);
   const yW = hd - s; // 直進部と回り段の境
   ctx.lineWidth = 1;
   ctx.strokeStyle = col;
-  const k = Math.max(1, Math.round(n * (yW + hd) / (hd * 2)));
   for (let i = 1; i <= k; i++) {
     const y = -hd + ((yW + hd) * i) / k;
     ctx.beginPath();
@@ -316,14 +331,13 @@ export function drawStair2d(ctx, stair, centerX, centerY, scale, opts = {}) {
     ctx.save();
     if (stairCanMirror(stair.type) && stair.mirror) ctx.scale(-1, 1); // 左に曲がる形・右側から登る形
     switch (stair.type) {
-      case 'straight': stairStraight(ctx, hw, hd, straightStairStepCount(stair.depthMM)); break;
-      case 'l_shape': stairLShape(ctx, hw, hd, n); break;
-      case 'l_winder': stairLWinder(ctx, hw, hd, n); break;
-      case 'l_winder_bottom': stairLWinderBottom(ctx, hw, hd, straightStairStepCount(stair.depthMM)); break;
+      case 'l_shape': stairLShape(ctx, hw, hd, stairLegWidthMM(stair) * scale, lShapeTreadSplit(stair.widthMM, stair.depthMM, stairLegWidthMM(stair)), Math.max(2, 120 * scale)); break;
+      case 'l_winder': stairLWinder(ctx, hw, hd, STAIR_TREADS.lWinder); break;
+      case 'l_winder_bottom': stairLWinderBottom(ctx, hw, hd, STAIR_TREADS.lWinder); break;
       case 'u_shape': stairUShape(ctx, hw, hd, n); break;
-      case 'u_winder': stairUWinder(ctx, hw, hd, straightStairStepCount(stair.depthMM - 2 * Math.min(stair.widthMM, stair.depthMM / 2))); break;
-      case 'u_open': stairUOpen(ctx, hw, hd, straightStairStepCount(stair.widthMM / 2), straightStairStepCount(stair.depthMM / 3), Math.max(2, 120 * scale)); break;
-      default: stairStraight(ctx, hw, hd, straightStairStepCount(stair.depthMM)); break;
+      case 'u_winder': stairUWinder(ctx, hw, hd, STAIR_TREADS.uWinder); break;
+      case 'u_open': stairUOpen(ctx, hw, hd, STAIR_TREADS.uOpenLeg, STAIR_TREADS.uOpenLeg, Math.max(2, 120 * scale)); break;
+      default: stairStraight(ctx, hw, hd, STAIR_TREADS.straight); break;
     }
     ctx.restore();
     if (opts.showLabel !== false && scale * stair.widthMM > 50) {
@@ -338,6 +352,16 @@ export function drawStair2d(ctx, stair, centerX, centerY, scale, opts = {}) {
       if (isStraight && !opts.fromLowerFloor) {
         ctx.font = `${Math.max(9, Math.min(16, hw * 0.45))}px system-ui, sans-serif`;
         ctx.fillText('UP', 0, hd - 6); // 登り口の点に重ならないよう少し上
+      } else if (stair.type === 'l_shape' && !opts.fromLowerFloor) {
+        // 登り口の点の少し手前（通路の中）に「UP」。文字は階段と一緒に回さず水平にする
+        const s = stairLegWidthMM(stair) * scale;
+        const lx = (stair.mirror ? -1 : 1) * (hw - s / 2);
+        const rad = (stair.rotationDeg || 0) * Math.PI / 180;
+        const ly = hd - s * 0.3;
+        ctx.rotate(-rad);
+        ctx.font = `${Math.max(9, Math.min(16, s * 0.3))}px system-ui, sans-serif`;
+        ctx.textBaseline = 'middle';
+        ctx.fillText('UP', lx * Math.cos(rad) - ly * Math.sin(rad), lx * Math.sin(rad) + ly * Math.cos(rad) - s * 0.2);
       } else if (stair.type === 'l_winder_bottom' && !opts.fromLowerFloor) {
         // 登り口（横の辺の下端）の矢印の上に「UP」
         const s = Math.min(hw * 2, hd * 2);

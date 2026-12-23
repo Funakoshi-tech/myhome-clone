@@ -96,30 +96,49 @@ export function isWallMountedFurniture(item) {
 
 // ---- 階段（独立カテゴリ） ---------------------------------------------------
 // defaultW=間口(X mm), defaultD=奥行(Z mm)
-// 直線系: 3P×1P / 折返し系: 2P×2P
+// 直線系: 3.5P×1P / 折返し系: 2P×2P
 export const STAIR_TYPES = [
-  { id: 'straight', name: '直進階段',   icon: '↑', defaultW: 1 * P_MM, defaultD: 3 * P_MM },
-  { id: 'l_shape',  name: 'L字階段',    icon: '↳', defaultW: 2 * P_MM, defaultD: 2 * P_MM },
+  { id: 'straight', name: '直進階段',   icon: '↑', defaultW: 1 * P_MM, defaultD: 3.5 * P_MM },
+  // 幅 1P の通路が L 字に曲がる形（角の内側は空く）。直進 → 角の 45° の回り段 2 段 → 直進。stair.mirror で右に曲がる
+  { id: 'l_shape',  name: 'L字階段',    icon: '↳', defaultW: 3 * P_MM, defaultD: 2 * P_MM, defaultRotationDeg: 270 },
   // 直進のあと最上部の回り段（3 段）で 90° 曲がり、横の辺の上端から抜ける。stair.mirror で左に曲がる
-  { id: 'l_winder', name: 'L字階段（上で回る）', icon: '↱', defaultW: 1 * P_MM, defaultD: 3 * P_MM },
+  { id: 'l_winder', name: 'L字階段（上で回る）', icon: '↱', defaultW: 1 * P_MM, defaultD: 3.5 * P_MM },
   // 横の辺の下端から入り、最下部の回り段（3 段）で 90° 曲がって直進し、上の辺から抜ける。stair.mirror で左から入る
-  { id: 'l_winder_bottom', name: 'L字階段（下で回る）', icon: '⤴', defaultW: 1 * P_MM, defaultD: 3 * P_MM },
+  { id: 'l_winder_bottom', name: 'L字階段（下で回る）', icon: '⤴', defaultW: 1 * P_MM, defaultD: 3.5 * P_MM },
   // 向かって左側から登り、踊り場で折り返して右側を登る。stair.mirror で右側から登る
   { id: 'u_shape',  name: 'U字折返し',  icon: '⇅', defaultW: 2 * P_MM, defaultD: 2 * P_MM },
   // 横の辺の下端から入り、回り段 3 段 → 直進 → 回り段 3 段で折り返して、同じ横の辺の上端から抜ける。stair.mirror で左の辺から出入りする
-  { id: 'u_winder', name: 'コの字階段（上下で回る）', icon: '⊐', defaultW: 1 * P_MM, defaultD: 3 * P_MM },
+  { id: 'u_winder', name: 'コの字階段（上下で回る）', icon: '⊐', defaultW: 1 * P_MM, defaultD: 3.5 * P_MM },
   // 直進 → 回り段 3 段 → 直進 → 回り段 3 段 → 直進で折り返す。横の辺の中ほど（幅 1/2 × 奥行 1/3）は階段ではなく空く。stair.mirror で左の辺から出入りする
   { id: 'u_open',   name: 'コの字階段（中央が空く）', icon: '⊏', defaultW: 2 * P_MM, defaultD: 3 * P_MM },
 ];
 
-/** 直進階段の段の数（3P = 2730mm で 15 段。2D の記号と 3D で共通） */
-export function straightStairStepCount(depthMM) {
-  return Math.max(3, Math.min(20, Math.round(depthMM / 182)));
+/**
+ * 階段の踏面の数（外形の中に並ぶ段。2D の記号と 3D で共通）。
+ * 長さではなく階高で決まるので、階高 2900mm を想定して固定する（最後の 1 段ぶんは上階の床へ上がる）。
+ * 蹴上の数は踏面の数 + 1。3D の高さは天井高のまま、この段数で等分する。
+ *  - straight:  直進 13（蹴上 14）
+ *  - lShape:    L字の直進 2 区間の合計 12（回り段 2 と合わせて踏面 14・蹴上 15。区間の長さで振り分ける）
+ *  - lWinder:   L字の直進部 10（回り段 3 と合わせて蹴上 14）
+ *  - uWinder:   コの字（上下で回る）の直進部 6（回り段 6 と合わせて蹴上 13）
+ *  - uOpenLeg:  コの字（中央が空く）の直進 3 区間それぞれ 3（回り段 6 と合わせて蹴上 16）
+ */
+export const STAIR_TREADS = Object.freeze({ straight: 13, lShape: 12, lWinder: 10, uWinder: 6, uOpenLeg: 3 });
+
+/**
+ * L字階段の直進の踏面を 2 区間へ長さの比で振り分ける（2D と 3D で同じ結果になるよう mm で計算する）。
+ * nV は登り口側、nH は出口側。
+ */
+export function lShapeTreadSplit(widthMM, depthMM, legMM) {
+  const lenV = depthMM - legMM;
+  const lenH = widthMM - legMM;
+  const nV = lenV + lenH > 0 ? Math.round((STAIR_TREADS.lShape * lenV) / (lenV + lenH)) : 0;
+  return { nV, nH: STAIR_TREADS.lShape - nV };
 }
 
 /** 左右反転（曲がる向き・登り口の切り替え）ができる階段の種類 */
 export function stairCanMirror(type) {
-  return type === 'l_winder' || type === 'l_winder_bottom' || type === 'u_shape' || type === 'u_winder' || type === 'u_open';
+  return type === 'l_shape' || type === 'l_winder' || type === 'l_winder_bottom' || type === 'u_shape' || type === 'u_winder' || type === 'u_open';
 }
 
 export function getStairType(id) {
