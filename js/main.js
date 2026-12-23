@@ -1194,7 +1194,7 @@ function buildPropsContent() {
         stair.type = newDef.id;
         stair.widthMM = newDef.defaultW;
         stair.depthMM = newDef.defaultD;
-        Object.assign(stair, M.snapStairCenter(stair, stair, store.current().meta.snapDivisions || 4));
+        Object.assign(stair, M.snapStairCenter(stair, stair, store.current().meta.snapDivisions || 2));
       });
     });
     body.appendChild(field('種別変更', typeSel));
@@ -1339,7 +1339,7 @@ function buildPropsContent() {
 
     body.appendChild(field('長さ (mm)', inputNumber(p.lengthMM, (v) => {
       editor.applyToSelection((pt) => {
-        pt.lengthMM = Math.max(M.P_MM / 2, M.snap(v, plan.meta.snapDivisions || 4));
+        pt.lengthMM = Math.max(M.P_MM / 2, M.snap(v, plan.meta.snapDivisions || 2));
       });
     })));
 
@@ -1536,7 +1536,7 @@ function syncLowerFloorRefToggle() {
 }
 
 function syncSnapButtons() {
-  const div = store.current().meta.snapDivisions || 4;
+  const div = store.current().meta.snapDivisions || 2;
   document.querySelectorAll('#snap-group .seg-btn').forEach((b) =>
     b.classList.toggle('active', Number(b.dataset.snap) === div));
   const dimEl = $('#dim-toggle');

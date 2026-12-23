@@ -662,7 +662,7 @@ export class Editor2D {
   // ---- データ取得 -----------------------------------------------------------
   _plan() { return this.store.current(); }
   _floor() { return M.getFloor(this._plan(), this.ui.floorId); }
-  _snapDiv() { return this._plan().meta.snapDivisions || 4; }
+  _snapDiv() { return this._plan().meta.snapDivisions || 2; }
 
   // 1つ下の階のフロアを返す（フロア間連動用）
   _lowerFloor() {

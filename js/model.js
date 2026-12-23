@@ -990,7 +990,9 @@ export function createEmptyPlan(name = '新しいプラン') {
       name,
       schemaVersion: 1,
       unitMM: P_MM,
-      snapDivisions: 4,
+      snapDivisions: 2,
+      // 既定のスナップを 0.5P に変えた版の印（無い保存データは一度だけ 0.5P にする）
+      snapDefaultRev: 1,
       tatamiM2: 1.62,
       createdAt: now,
       updatedAt: now,
@@ -1435,6 +1437,8 @@ export function normalizePlan(plan) {
     floors: Array.isArray(plan.floors) && plan.floors.length ? plan.floors : base.floors,
     exterior: Array.isArray(plan.exterior) ? plan.exterior : [],
   };
+  // 以前の既定（0.25P）のまま保存されたプランは一度だけ 0.5P にする。以後の切替はそのまま残る
+  if (!plan.meta?.snapDefaultRev) out.meta.snapDivisions = 2;
   if (!out.meta.createdAt) out.meta.createdAt = Date.now();
   if (!out.meta.updatedAt) out.meta.updatedAt = out.meta.createdAt;
   if (out.meta.constructionMethod !== 'post_and_beam') {
