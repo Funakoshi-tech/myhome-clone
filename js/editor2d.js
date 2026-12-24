@@ -14,6 +14,7 @@ import {
 } from './geometry2d.js';
 import {
   openingWallFor, openingWallAxes, applyOpeningToWall as applyOpeningToWallModel,
+  dragTargetWall, dragOpeningOffset,
 } from './openingModel.js';
 import * as SITE from './sitePolygon.js';
 import * as ORI from './siteOrientation.js';
@@ -464,15 +465,10 @@ export class Editor2D {
 
   /** 建具ドラッグ中の対象壁（カーソル下の壁を優先、なければ現在の壁でデルタ移動） */
   _openingDragWall(w, sx, sy, drag) {
-    const hitWall = this._wallHitTest(sx, sy, 28);
-    if (hitWall) {
-      if (hitWall.id === drag.wallId) return { wall: hitWall, mode: 'delta' };
-      return { wall: hitWall, mode: 'project' };
-    }
     const floor = this._floor();
+    const hitWall = this._wallHitTest(sx, sy, 28);
     const cur = floor.walls.find((wl) => wl.id === drag.wallId);
-    if (cur && !M.isWallEdgeRemoved(floor, cur)) return { wall: cur, mode: 'delta' };
-    return null;
+    return dragTargetWall(cur && !M.isWallEdgeRemoved(floor, cur) ? cur : null, hitWall, w);
   }
 
   /** 画面上の建具ヒット（最も近いもの） */
@@ -1370,18 +1366,17 @@ export class Editor2D {
       const wlen = Math.hypot(wdx, wdz);
       if (wlen < 1) return;
       const ux = wdx / wlen, uz = wdz / wlen;
-      let offsetMM;
-      if (mode === 'delta') {
-        const delta = (w.x - d.startW.x) * ux + (w.z - d.startW.z) * uz;
-        offsetMM = M.snap(d.origOffset + delta, this._snapDiv());
-      } else {
-        offsetMM = M.snap((w.x - wall.start.x) * ux + (w.z - wall.start.z) * uz, this._snapDiv());
-      }
+      const from = floor.walls.find((wl) => wl.id === d.wallId) || wall;
+      const rawMM = mode === 'delta'
+        ? dragOpeningOffset(from, d.baseOffset ?? d.origOffset, d.startW, w, wall)
+        : (w.x - wall.start.x) * ux + (w.z - wall.start.z) * uz;
+      const offsetMM = M.snap(rawMM, this._snapDiv());
       const wallChanged = this._applyOpeningToWall(op, wall, w, { offsetMM });
       d.wallId = wall.id;
+      // origOffset は取り消し用に残し、移動の基準は baseOffset に持つ
       if (wallChanged) {
         d.startW = { x: w.x, z: w.z };
-        d.origOffset = op.offsetMM;
+        d.baseOffset = op.offsetMM;
       }
       this.draw();
       return;

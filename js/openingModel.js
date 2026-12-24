@@ -29,6 +29,45 @@ export function openingWallAxes(wall, opening) {
   return { ax, az, ux, uz, nx, nz, halfT, oStart, oEnd, lenMM };
 }
 
+/** 点と壁（線分）の距離 */
+function distToWall(p, wall) {
+  const dx = wall.end.x - wall.start.x, dz = wall.end.z - wall.start.z;
+  const len2 = dx * dx + dz * dz;
+  const t = len2 ? Math.max(0, Math.min(1, ((p.x - wall.start.x) * dx + (p.z - wall.start.z) * dz) / len2)) : 0;
+  return Math.hypot(p.x - wall.start.x - dx * t, p.z - wall.start.z - dz * t);
+}
+
+/** 2 枚の壁が同じ直線上にあるか（部屋の境目で重なっている壁など。向きは問わない） */
+function sameWallLine(a, b) {
+  const dx = a.end.x - a.start.x, dz = a.end.z - a.start.z;
+  const len = Math.hypot(dx, dz);
+  if (len < 1) return false;
+  return [b.start, b.end].every((p) =>
+    Math.abs((p.x - a.start.x) * dz - (p.z - a.start.z) * dx) / len < 5);
+}
+
+/**
+ * 建具ドラッグ中の対象壁を決める。
+ * mode: 'delta' = つかんだ位置との差を保って動かす / 'project' = 別の向きの壁なのでカーソル位置へ移す
+ */
+export function dragTargetWall(curWall, hitWall, w) {
+  if (!curWall) return hitWall ? { wall: hitWall, mode: 'project' } : null;
+  if (!hitWall || hitWall.id === curWall.id) return { wall: curWall, mode: 'delta' };
+  if (!sameWallLine(curWall, hitWall)) return { wall: hitWall, mode: 'project' };
+  // 重なった壁では今の壁にとどまり、今の壁の範囲を出たときだけ乗り移る
+  const stay = distToWall(w, curWall) <= distToWall(w, hitWall) + 1;
+  return { wall: stay ? curWall : hitWall, mode: 'delta' };
+}
+
+/** 差を保つドラッグの、移動先の壁での offsetMM（スナップ前） */
+export function dragOpeningOffset(fromWall, fromOffsetMM, startW, w, toWall) {
+  const from = openingWallAxes(fromWall, { offsetMM: fromOffsetMM, widthMM: 0 });
+  const to = openingWallAxes(toWall, { offsetMM: 0, widthMM: 0 });
+  const x = from.ax + from.ux * fromOffsetMM + (w.x - startW.x);
+  const z = from.az + from.uz * fromOffsetMM + (w.z - startW.z);
+  return (x - to.ax) * to.ux + (z - to.az) * to.uz;
+}
+
 /**
  * 建具を壁にスナップ（wallId / offsetMM / wallEdgeKey を更新）
  * @returns {boolean} 壁が変わったか
