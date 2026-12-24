@@ -196,11 +196,11 @@ export class ParkingSimController {
     ];
     const xs = pts.map((p) => p.x), zs = pts.map((p) => p.z);
     const minX = Math.min(...xs), maxX = Math.max(...xs), minZ = Math.min(...zs), maxZ = Math.max(...zs);
-    // 左上の操作パネルの分だけ左を空ける
-    const padL = 330, pad = 30;
-    const w = ed.cssW - padL - pad, h = ed.cssH - pad * 2;
+    // 右側の操作パネルの分だけ右を空ける
+    const padR = 330, pad = 30;
+    const w = ed.cssW - padR - pad, h = ed.cssH - pad * 2;
     ed.cam.scale = Math.max(0.005, Math.min(w / (maxX - minX), h / (maxZ - minZ)));
-    ed.cam.panX = padL + w / 2 - ((minX + maxX) / 2) * ed.cam.scale;
+    ed.cam.panX = pad + w / 2 - ((minX + maxX) / 2) * ed.cam.scale;
     ed.cam.panY = pad + h / 2 - ((minZ + maxZ) / 2) * ed.cam.scale;
     ed.draw();
   }
