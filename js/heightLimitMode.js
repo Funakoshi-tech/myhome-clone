@@ -509,6 +509,8 @@ export class HeightLimitController {
     ctx.roundRect(x, y, w, h, 6);
     ctx.fill();
     ctx.stroke();
+    // 図面の描画で中央揃えが残っていると文字が左へはみ出すので、ここで指定する
+    ctx.textAlign = 'left';
     ctx.font = '600 11px system-ui, sans-serif';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = '#1f2733';
