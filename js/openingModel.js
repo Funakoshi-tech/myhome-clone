@@ -29,6 +29,26 @@ export function openingWallAxes(wall, opening) {
   return { ax, az, ux, uz, nx, nz, halfT, oStart, oEnd, lenMM };
 }
 
+/**
+ * ドアの丁番と開き角（ラジアン）。開き角は保存せず、壁の向きと反転の指定から毎回求める。
+ * 保存すると、壁が変わったときに古い角度が残り、90°でない弧になる。
+ */
+export function doorSwing(wall, opening) {
+  // doorFlipV2: flipLR = 内開き/外開き、flipUD = 左開き/右開き。それより古いデータは逆
+  const swingOut = opening.doorFlipV2 ? !!opening.flipLR : !!(opening.flipUD ?? opening.flipIO);
+  const hingeRight = opening.doorFlipV2 ? !!opening.flipUD : !!opening.flipLR;
+  const dx = wall.end.x - wall.start.x, dz = wall.end.z - wall.start.z;
+  const len = Math.hypot(dx, dz) || 1;
+  const at = (mm) => ({ x: wall.start.x + (dx / len) * mm, z: wall.start.z + (dz / len) * mm });
+  const oStart = opening.offsetMM - opening.widthMM / 2;
+  const oEnd = opening.offsetMM + opening.widthMM / 2;
+  const hingeW = at(hingeRight ? oEnd : oStart);
+  const otherW = at(hingeRight ? oStart : oEnd);
+  const closedAng = Math.atan2(otherW.z - hingeW.z, otherW.x - hingeW.x);
+  const openAng = closedAng + (swingOut ? -1 : 1) * Math.PI / 2;
+  return { swingOut, hingeRight, hingeW, otherW, closedAng, openAng };
+}
+
 /** 点と壁（線分）の距離 */
 function distToWall(p, wall) {
   const dx = wall.end.x - wall.start.x, dz = wall.end.z - wall.start.z;

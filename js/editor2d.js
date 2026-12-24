@@ -14,7 +14,7 @@ import {
 } from './geometry2d.js';
 import {
   openingWallFor, openingWallAxes, applyOpeningToWall as applyOpeningToWallModel,
-  dragTargetWall, dragOpeningOffset,
+  dragTargetWall, dragOpeningOffset, doorSwing,
 } from './openingModel.js';
 import * as SITE from './sitePolygon.js';
 import * as ORI from './siteOrientation.js';
@@ -262,18 +262,6 @@ export class Editor2D {
     return items;
   }
 
-  _doorFlipState(opening) {
-    // flipLR = 内開き(false) / 外開き(true)
-    // flipUD = 左開き(false) / 右開き(true)
-    if (opening.doorFlipV2) {
-      return { swingOut: !!opening.flipLR, hingeRight: !!opening.flipUD };
-    }
-    return {
-      swingOut: !!(opening.flipUD ?? opening.flipIO),
-      hingeRight: !!opening.flipLR,
-    };
-  }
-
   _normAng(a) {
     let x = a % (2 * Math.PI);
     if (x > Math.PI) x -= 2 * Math.PI;
@@ -295,7 +283,6 @@ export class Editor2D {
 
   _doorHandleRadForConfig(wall, opening, hingeRight, swingOut) {
     const probe = { ...opening, flipUD: hingeRight, flipLR: swingOut, doorFlipV2: true };
-    delete probe.doorSwingRad;
     delete probe.flipIO;
     const g = this._doorLayout(wall, probe);
     if (!g) return 0;
@@ -322,7 +309,6 @@ export class Editor2D {
     opening.flipLR = best.swingOut;
     opening.doorFlipV2 = true;
     delete opening.flipIO;
-    this._syncDoorSwingFromFlips(opening, wall);
   }
 
   // ドアの幾何（丁番・開き方向・回転ハンドル位置）
@@ -339,20 +325,8 @@ export class Editor2D {
     const oEnd = opening.offsetMM + opening.widthMM / 2;
     const width = opening.widthMM;
 
-    const { swingOut, hingeRight } = this._doorFlipState(opening);
-    const hingeMM = hingeRight ? oEnd : oStart;
-    const otherMM = hingeRight ? oStart : oEnd;
-    const hingeW = { x: ax + ux * hingeMM, z: az + uz * hingeMM };
-    const otherW = { x: ax + ux * otherMM, z: az + uz * otherMM };
     const centerW = { x: ax + ux * opening.offsetMM, z: az + uz * opening.offsetMM };
-    const closedAng = Math.atan2(otherW.z - hingeW.z, otherW.x - hingeW.x);
-
-    let openAng;
-    if (typeof opening.doorSwingRad === 'number') {
-      openAng = opening.doorSwingRad;
-    } else {
-      openAng = closedAng + (swingOut ? -1 : 1) * Math.PI / 2;
-    }
+    const { hingeW, otherW, closedAng, openAng } = doorSwing(wall, opening);
 
     const leafEndW = {
       x: hingeW.x + Math.cos(openAng) * width,
@@ -379,23 +353,6 @@ export class Editor2D {
       ux, uz, nx, nz, halfT, oStart, oEnd, width, lenMM,
       hingeW, otherW, centerW, leafEndW, handleW, closedAng, openAng,
     };
-  }
-
-  _syncDoorSwingFromFlips(o, wall) {
-    const { swingOut, hingeRight } = this._doorFlipState(o);
-    const ax = wall.start.x, az = wall.start.z;
-    const dx = wall.end.x - ax, dz = wall.end.z - az;
-    const lenMM = Math.hypot(dx, dz);
-    if (lenMM < 1) return;
-    const ux = dx / lenMM, uz = dz / lenMM;
-    const oStart = o.offsetMM - o.widthMM / 2;
-    const oEnd = o.offsetMM + o.widthMM / 2;
-    const hingeMM = hingeRight ? oEnd : oStart;
-    const otherMM = hingeRight ? oStart : oEnd;
-    const hingeW = { x: ax + ux * hingeMM, z: az + uz * hingeMM };
-    const otherW = { x: ax + ux * otherMM, z: az + uz * otherMM };
-    const closedAng = Math.atan2(otherW.z - hingeW.z, otherW.x - hingeW.x);
-    o.doorSwingRad = closedAng + (swingOut ? -1 : 1) * Math.PI / 2;
   }
 
   _doorRotateHandleHit(op, wall, sx, sy) {
@@ -456,11 +413,7 @@ export class Editor2D {
 
   /** 建具を壁に配置（openingModel.js に委譲） */
   _applyOpeningToWall(op, wall, w, opts = {}) {
-    const wallChanged = applyOpeningToWallModel(op, wall, w, this._snapDiv(), opts);
-    if (wallChanged && op.type === 'door') {
-      this._syncDoorSwingFromFlips(op, wall);
-    }
-    return wallChanged;
+    return applyOpeningToWallModel(op, wall, w, this._snapDiv(), opts);
   }
 
   /** 建具ドラッグ中の対象壁（カーソル下の壁を優先、なければ現在の壁でデルタ移動） */
@@ -501,7 +454,6 @@ export class Editor2D {
         o[field] = !o[field];
         o.doorFlipV2 = true;
         delete o.flipIO;
-        this._syncDoorSwingFromFlips(o, wall);
       }
     });
     this.onUI();
@@ -570,8 +522,6 @@ export class Editor2D {
       if (op) {
         op.flipLR = d.origFlipLR;
         op.flipUD = d.origFlipUD;
-        if (typeof d.origSwingRad === 'number') op.doorSwingRad = d.origSwingRad;
-        else delete op.doorSwingRad;
       }
     }
   }
@@ -903,7 +853,6 @@ export class Editor2D {
               centerW: { ...g.centerW },
               origFlipLR: op.flipLR,
               origFlipUD: op.flipUD,
-              origSwingRad: op.doorSwingRad,
             };
             return;
           }
@@ -1511,11 +1460,6 @@ export class Editor2D {
     if (persistKinds.includes(d.kind)) {
       this.store.update((plan) => {
         const floor = M.getFloor(plan, this.ui.floorId);
-        if (d.kind === 'rotate-door') {
-          const o = (floor.openings || []).find((x) => x.id === d.id);
-          const wall = floor.walls.find((w) => w.id === d.wallId);
-          if (o && wall) this._syncDoorSwingFromFlips(o, wall);
-        }
         if (d.kind === 'rotate-stair') {
           const s = (floor.stairs || []).find((x) => x.id === d.id);
           if (s && s.rotationDeg !== d.origRotationDeg) Object.assign(s, M.snapStairCenter(s, s, this._snapDiv()));
