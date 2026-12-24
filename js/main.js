@@ -230,8 +230,8 @@ function syncDisplayBar() {
   if (!bar) return;
   const is2d = ui.view === '2d';
   bar.hidden = !is2d;
-  const floorPanel = $('#floor-info-panel');
-  if (floorPanel) floorPanel.hidden = !is2d;
+  const stageTools = $('#stage-tools');
+  if (stageTools) stageTools.hidden = !is2d;
   if (!is2d) closeFloatingPanels();
 }
 
@@ -252,13 +252,41 @@ function closeFloatingPanels() {
   }
 }
 
+// 右上の独立パネル（駐車・高さ制限）。図面をクリックしながら使うので、外側のクリックでは閉じない
+const DRAWERS = ['parking', 'heightlimit'];
+
+function openDrawer(name) {
+  for (const id of DRAWERS) {
+    $(`#${id}-pane`).hidden = id !== name;
+    $(`#${id}-toggle`).setAttribute('aria-expanded', String(id === name));
+  }
+}
+
+function wireDrawers() {
+  for (const id of DRAWERS) {
+    $(`#${id}-toggle`).addEventListener('click', (e) => {
+      e.stopPropagation();
+      const open = $(`#${id}-pane`).hidden;
+      closeFloatingPanels();
+      openDrawer(open ? id : null);
+    });
+    $(`#${id}-pane .stage-drawer-close`).addEventListener('click', () => openDrawer(null));
+  }
+  // 運転を始めたら、図面が見えるようにパネルを閉じる
+  $('#parking-start').addEventListener('click', (e) => {
+    if (e.currentTarget.classList.contains('active')) openDrawer(null);
+  });
+}
+
 function wireFloatingPanels() {
+  wireDrawers();
   const floorBtn = $('#floor-info-toggle');
   const floorPop = $('#floor-info-popover');
   floorBtn?.addEventListener('click', (e) => {
     e.stopPropagation();
     const open = floorPop.hidden;
     closeFloatingPanels();
+    openDrawer(null);
     floorPop.hidden = !open;
     floorBtn.setAttribute('aria-expanded', String(open));
   });
@@ -356,7 +384,7 @@ function setTool(tool) {
   $('#furniture-pane').classList.toggle('hl', tool === 'furniture');
   $('#plumbing-pane').classList.toggle('hl', tool === 'furniture' && !!getPlumbingFurnitureId(ui.plumbingId)
     && ui.furnitureId === getPlumbingFurnitureId(ui.plumbingId));
-  $('#parking-pane').classList.toggle('hl', tool === 'parking');
+  $('#parking-toggle').classList.toggle('on', tool === 'parking');
   parking?.onToolChange(tool);
   updateHint();
 }
@@ -518,6 +546,7 @@ function refreshPanels() {
   syncSitePanel();
   parking?.syncPanel();
   heightLimit?.syncPanel();
+  $('#heightlimit-toggle').classList.toggle('on', $('#hl-enabled').checked);
   syncRoofPanel();
   if (ui.view === '2d') editor.draw();
   if (ui.view === '3d') viewer.rebuild();
@@ -1975,6 +2004,7 @@ function afterPlanChange() {
   ui.selection = null;
   ui.floorId = '1F';
   ui.bgCalib = false;
+  openDrawer(null);
   editor.cancelBgPick();
   editor.invalidateBgImage();
   setFloor('1F');

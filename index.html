@@ -222,118 +222,6 @@
         </div>
       </section>
 
-      <!-- 駐車シミュレーター -->
-      <section class="pane pane-fold" id="parking-pane" data-fold-id="parking">
-        <button type="button" class="pane-fold-head" aria-expanded="true">
-          <span>駐車シミュレーター</span>
-          <span class="pane-fold-icon" aria-hidden="true"></span>
-        </button>
-        <div class="pane-fold-body">
-          <p id="parking-road-status" class="pane-hint"></p>
-          <div class="btn-row">
-            <button id="parking-road-pick" class="btn" type="button">前面道路の辺を選ぶ</button>
-            <button id="parking-road-clear" class="btn danger" type="button" hidden>道路を削除</button>
-          </div>
-          <div id="parking-road-detail" hidden>
-            <div class="prop-row"><label for="parking-road-width">道路の幅員 (mm)</label><input type="number" id="parking-road-width" min="1000" max="50000" step="10" /></div>
-            <label class="row check" title="道路沿いの隣の土地には車がはみ出せないものとして扱います">
-              <input type="checkbox" id="parking-neighbor-walls" checked />
-              <span>隣地の道路沿いを塀として扱う</span>
-            </label>
-            <label class="row check" title="1階の外壁と、配置した車を障害物にします">
-              <input type="checkbox" id="parking-plan-obstacles" checked />
-              <span>建物と配置した車を障害物にする</span>
-            </label>
-            <h4 class="parking-sub">ガードレール</h4>
-            <button id="parking-guard-add" class="btn wide" type="button">ガードレールを引く</button>
-            <div id="parking-guard-list"></div>
-            <p class="pane-hint">道路の上で2点をクリックして引きます（Shift で道路と平行）。シミュレーター中は端の丸をドラッグして長さを変えられます。チェックを外すと「なし」の場合を試せます。</p>
-            <h4 class="parking-sub">車</h4>
-            <select id="parking-vehicle"></select>
-            <p id="parking-vehicle-spec" class="pane-hint"></p>
-            <button id="parking-start" class="btn wide" type="button">シミュレーション開始</button>
-          </div>
-        </div>
-      </section>
-
-      <!-- 高さ制限（北側斜線・高度地区） -->
-      <section class="pane pane-fold" id="heightlimit-pane" data-fold-id="heightlimit">
-        <button type="button" class="pane-fold-head" aria-expanded="true">
-          <span>高さ制限（北側斜線・道路斜線）</span>
-          <span class="pane-fold-icon" aria-hidden="true"></span>
-        </button>
-        <div class="pane-fold-body">
-          <label class="row check">
-            <input type="checkbox" id="hl-enabled" />
-            <span>高さ制限を表示する</span>
-          </label>
-          <p class="pane-hint">土地選びの目安です。階ごとに、北端から何 m 離せば置けるかを出します。</p>
-          <div id="hl-detail" hidden>
-            <h4 class="parking-sub">用途地域・高度地区</h4>
-            <div class="prop-row"><label for="hl-zone">用途地域</label><select id="hl-zone"></select></div>
-            <div class="prop-row" id="hl-lowrise-row"><label for="hl-lowrise-max">絶対高さ</label><select id="hl-lowrise-max"></select></div>
-            <label class="row check" id="hl-shadow-row" title="日影規制の対象区域では、中高層の北側斜線は適用されません">
-              <input type="checkbox" id="hl-shadow" />
-              <span>日影規制の対象区域</span>
-            </label>
-            <p id="hl-shadow-note" class="pane-hint" hidden>北側斜線は適用除外です。高度地区だけで計算します。</p>
-            <div class="prop-row"><label for="hl-district">高度地区（板橋区）</label><select id="hl-district"></select></div>
-            <div class="prop-row" id="hl-district-max-row"><label for="hl-district-max">絶対高さ</label><select id="hl-district-max"></select></div>
-            <div class="prop-row" id="hl-free-max-row"><label for="hl-free-max">絶対高さ (mm)</label><input type="number" id="hl-free-max" min="3000" max="100000" step="100" placeholder="なし" /></div>
-            <div id="hl-custom" hidden>
-              <div class="prop-row"><label for="hl-custom-base">立ち上がり (mm)</label><input type="number" id="hl-custom-base" min="0" max="50000" step="100" /></div>
-              <div class="prop-row"><label for="hl-custom-slope">傾き</label><input type="number" id="hl-custom-slope" min="0" max="10" step="0.05" /></div>
-              <div class="prop-row"><label for="hl-custom-switch">切替距離 (mm)</label><input type="number" id="hl-custom-switch" min="0" max="100000" step="100" placeholder="なし" /></div>
-              <div class="prop-row" id="hl-custom-slope2-row"><label for="hl-custom-slope2">切替後の傾き</label><input type="number" id="hl-custom-slope2" min="0" max="10" step="0.05" /></div>
-            </div>
-            <p class="pane-hint">土地の資料（重要事項説明書・販売図面）の記載か、区の都市計画情報マップで確認してください。</p>
-
-            <h4 class="parking-sub">各階の高さ (mm)</h4>
-            <table class="hl-table" id="hl-build"></table>
-            <div class="btn-row">
-              <button id="hl-build-reset" class="btn btn-compact" type="button">仮の値に戻す</button>
-            </div>
-            <p class="pane-hint">階高は床から上の階の床まで（最上階は床から軒まで）。初期値はハウスメーカーの資料の値ではない仮の値です。</p>
-            <div class="prop-row"><label for="hl-margin">余白 (mm)</label><input type="number" id="hl-margin" min="0" max="3000" step="50" /></div>
-            <p class="pane-hint">余白を足すと、置けない範囲が広がります（見送りすぎに注意）。</p>
-            <p id="hl-road-status" class="pane-hint"></p>
-            <label class="row check">
-              <input type="checkbox" id="hl-show-2d" />
-              <span>2D 図面に北側斜線を重ねて表示</span>
-            </label>
-
-            <h4 class="parking-sub">北端から必要な距離</h4>
-            <table class="hl-table hl-result" id="hl-result"></table>
-            <p id="hl-assumption" class="pane-hint"></p>
-            <p class="pane-hint">赤 = 低めの高さでも超える（ほぼ確実に置けない）。黄 = 標準の高さだと超える（天井を下げる・北側だけ低くするなどで入る場合あり。ハウスメーカーに聞く価値あり）。プランが入るかはハウスメーカーに確認してください。</p>
-
-            <h4 class="parking-sub">道路斜線</h4>
-            <label class="row check">
-              <input type="checkbox" id="hl-road-enabled" />
-              <span>道路斜線も見る</span>
-            </label>
-            <div id="hl-road-detail">
-              <div class="prop-row"><label for="hl-road-far">容積率 (%)</label><input type="number" id="hl-road-far" min="50" max="1300" step="10" /></div>
-              <p class="pane-hint">指定容積率と、前面道路の幅員による上限（幅員 12m 未満のとき。住居系は幅員 × 40%、それ以外は × 60%）の小さいほうを入れます。例: 幅員 4m の住居系なら 160%。大きめに入れると厳しめに出ます。</p>
-              <div class="prop-row"><label for="hl-road-setback-mode">後退距離</label><select id="hl-road-setback-mode">
-                <option value="auto">1階の壁から自動</option>
-                <option value="manual">手で入力</option>
-              </select></div>
-              <div class="prop-row" id="hl-road-setback-row"><label for="hl-road-setback">後退距離 (mm)</label><input type="number" id="hl-road-setback" min="0" max="20000" step="50" /></div>
-              <div class="prop-row"><label for="hl-road-level">道路からの高さ (mm)</label><input type="number" id="hl-road-level" min="-5000" max="5000" step="50" /></div>
-              <p class="pane-hint">道路からの高さ = 敷地が前面道路より高い分（低ければ負）。1m を超える分は半分だけ効きます。</p>
-              <label class="row check">
-                <input type="checkbox" id="hl-road-show-2d" />
-                <span>2D 図面に道路斜線の線を表示（一点鎖線）</span>
-              </label>
-              <p id="hl-road-status2" class="pane-hint"></p>
-              <table class="hl-table hl-result" id="hl-road-result"></table>
-              <p class="pane-hint">道路斜線は天空率を使うと外せることが多いので、超えても「置けない」とは限りません（天空率しだい。ハウスメーカーに相談）。見送るかどうかは、北側の赤で判断してください。</p>
-            </div>
-          </div>
-        </div>
-      </section>
-
       <!-- 屋根（表示中の階） -->
       <section class="pane pane-fold" id="roof-pane" data-fold-id="roof">
         <button type="button" class="pane-fold-head" aria-expanded="true">
@@ -484,10 +372,16 @@
         <p class="pane-hint">↑↓：前進・後退（押しっぱなし）／←→：ハンドル／C：まっすぐ／Shift：速く・Alt：遅く</p>
       </div>
 
-      <!-- フロア情報（2D・右上・クリックで開閉） -->
-      <div id="floor-info-panel" class="stage-float-panel">
+      <!-- 右上の項目（2D のみ）：フロア情報・駐車シミュレーター・高さ制限 -->
+      <div id="stage-tools" class="stage-float-panel">
         <button id="floor-info-toggle" class="stage-float-btn" type="button" aria-expanded="false" aria-controls="floor-info-popover">
           フロア情報
+        </button>
+        <button id="parking-toggle" class="stage-float-btn" type="button" aria-expanded="false" aria-controls="parking-pane">
+          駐車シミュレーター
+        </button>
+        <button id="heightlimit-toggle" class="stage-float-btn" type="button" aria-expanded="false" aria-controls="heightlimit-pane">
+          高さ制限
         </button>
         <div id="floor-info-popover" class="stage-float-popover" hidden>
           <h4 class="stage-float-title">このフロアの情報</h4>
@@ -496,6 +390,118 @@
           <button id="floor-paste" class="btn wide" type="button" disabled>この階に貼り付け</button>
           <p id="floor-clip-note" class="pane-hint">コピーした階は、別のプランを開いて貼り付けられます。敷地と下絵は変わりません。</p>
         </div>
+
+      <!-- 駐車シミュレーター -->
+      <section class="stage-drawer" id="parking-pane" hidden>
+        <div class="stage-drawer-head">
+          <h4>駐車シミュレーター</h4>
+          <button type="button" class="stage-drawer-close" aria-label="閉じる">×</button>
+        </div>
+        <div class="stage-drawer-body">
+          <p id="parking-road-status" class="pane-hint"></p>
+          <div class="btn-row">
+            <button id="parking-road-pick" class="btn" type="button">前面道路の辺を選ぶ</button>
+            <button id="parking-road-clear" class="btn danger" type="button" hidden>道路を削除</button>
+          </div>
+          <div id="parking-road-detail" hidden>
+            <div class="prop-row"><label for="parking-road-width">道路の幅員 (mm)</label><input type="number" id="parking-road-width" min="1000" max="50000" step="10" /></div>
+            <label class="row check" title="道路沿いの隣の土地には車がはみ出せないものとして扱います">
+              <input type="checkbox" id="parking-neighbor-walls" checked />
+              <span>隣地の道路沿いを塀として扱う</span>
+            </label>
+            <label class="row check" title="1階の外壁と、配置した車を障害物にします">
+              <input type="checkbox" id="parking-plan-obstacles" checked />
+              <span>建物と配置した車を障害物にする</span>
+            </label>
+            <h4 class="parking-sub">ガードレール</h4>
+            <button id="parking-guard-add" class="btn wide" type="button">ガードレールを引く</button>
+            <div id="parking-guard-list"></div>
+            <p class="pane-hint">道路の上で2点をクリックして引きます（Shift で道路と平行）。シミュレーター中は端の丸をドラッグして長さを変えられます。チェックを外すと「なし」の場合を試せます。</p>
+            <h4 class="parking-sub">車</h4>
+            <select id="parking-vehicle"></select>
+            <p id="parking-vehicle-spec" class="pane-hint"></p>
+            <button id="parking-start" class="btn wide" type="button">シミュレーション開始</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 高さ制限（北側斜線・高度地区） -->
+      <section class="stage-drawer" id="heightlimit-pane" hidden>
+        <div class="stage-drawer-head">
+          <h4>高さ制限（北側斜線・道路斜線）</h4>
+          <button type="button" class="stage-drawer-close" aria-label="閉じる">×</button>
+        </div>
+        <div class="stage-drawer-body">
+          <label class="row check">
+            <input type="checkbox" id="hl-enabled" />
+            <span>高さ制限を表示する</span>
+          </label>
+          <p class="pane-hint">土地選びの目安です。階ごとに、北端から何 m 離せば置けるかを出します。</p>
+          <div id="hl-detail" hidden>
+            <h4 class="parking-sub">用途地域・高度地区</h4>
+            <div class="prop-row"><label for="hl-zone">用途地域</label><select id="hl-zone"></select></div>
+            <div class="prop-row" id="hl-lowrise-row"><label for="hl-lowrise-max">絶対高さ</label><select id="hl-lowrise-max"></select></div>
+            <label class="row check" id="hl-shadow-row" title="日影規制の対象区域では、中高層の北側斜線は適用されません">
+              <input type="checkbox" id="hl-shadow" />
+              <span>日影規制の対象区域</span>
+            </label>
+            <p id="hl-shadow-note" class="pane-hint" hidden>北側斜線は適用除外です。高度地区だけで計算します。</p>
+            <div class="prop-row"><label for="hl-district">高度地区（板橋区）</label><select id="hl-district"></select></div>
+            <div class="prop-row" id="hl-district-max-row"><label for="hl-district-max">絶対高さ</label><select id="hl-district-max"></select></div>
+            <div class="prop-row" id="hl-free-max-row"><label for="hl-free-max">絶対高さ (mm)</label><input type="number" id="hl-free-max" min="3000" max="100000" step="100" placeholder="なし" /></div>
+            <div id="hl-custom" hidden>
+              <div class="prop-row"><label for="hl-custom-base">立ち上がり (mm)</label><input type="number" id="hl-custom-base" min="0" max="50000" step="100" /></div>
+              <div class="prop-row"><label for="hl-custom-slope">傾き</label><input type="number" id="hl-custom-slope" min="0" max="10" step="0.05" /></div>
+              <div class="prop-row"><label for="hl-custom-switch">切替距離 (mm)</label><input type="number" id="hl-custom-switch" min="0" max="100000" step="100" placeholder="なし" /></div>
+              <div class="prop-row" id="hl-custom-slope2-row"><label for="hl-custom-slope2">切替後の傾き</label><input type="number" id="hl-custom-slope2" min="0" max="10" step="0.05" /></div>
+            </div>
+            <p class="pane-hint">土地の資料（重要事項説明書・販売図面）の記載か、区の都市計画情報マップで確認してください。</p>
+
+            <h4 class="parking-sub">各階の高さ (mm)</h4>
+            <table class="hl-table" id="hl-build"></table>
+            <div class="btn-row">
+              <button id="hl-build-reset" class="btn btn-compact" type="button">仮の値に戻す</button>
+            </div>
+            <p class="pane-hint">階高は床から上の階の床まで（最上階は床から軒まで）。初期値はハウスメーカーの資料の値ではない仮の値です。</p>
+            <div class="prop-row"><label for="hl-margin">余白 (mm)</label><input type="number" id="hl-margin" min="0" max="3000" step="50" /></div>
+            <p class="pane-hint">余白を足すと、置けない範囲が広がります（見送りすぎに注意）。</p>
+            <p id="hl-road-status" class="pane-hint"></p>
+            <label class="row check">
+              <input type="checkbox" id="hl-show-2d" />
+              <span>2D 図面に北側斜線を重ねて表示</span>
+            </label>
+
+            <h4 class="parking-sub">北端から必要な距離</h4>
+            <table class="hl-table hl-result" id="hl-result"></table>
+            <p id="hl-assumption" class="pane-hint"></p>
+            <p class="pane-hint">赤 = 低めの高さでも超える（ほぼ確実に置けない）。黄 = 標準の高さだと超える（天井を下げる・北側だけ低くするなどで入る場合あり。ハウスメーカーに聞く価値あり）。プランが入るかはハウスメーカーに確認してください。</p>
+
+            <h4 class="parking-sub">道路斜線</h4>
+            <label class="row check">
+              <input type="checkbox" id="hl-road-enabled" />
+              <span>道路斜線も見る</span>
+            </label>
+            <div id="hl-road-detail">
+              <div class="prop-row"><label for="hl-road-far">容積率 (%)</label><input type="number" id="hl-road-far" min="50" max="1300" step="10" /></div>
+              <p class="pane-hint">指定容積率と、前面道路の幅員による上限（幅員 12m 未満のとき。住居系は幅員 × 40%、それ以外は × 60%）の小さいほうを入れます。例: 幅員 4m の住居系なら 160%。大きめに入れると厳しめに出ます。</p>
+              <div class="prop-row"><label for="hl-road-setback-mode">後退距離</label><select id="hl-road-setback-mode">
+                <option value="auto">1階の壁から自動</option>
+                <option value="manual">手で入力</option>
+              </select></div>
+              <div class="prop-row" id="hl-road-setback-row"><label for="hl-road-setback">後退距離 (mm)</label><input type="number" id="hl-road-setback" min="0" max="20000" step="50" /></div>
+              <div class="prop-row"><label for="hl-road-level">道路からの高さ (mm)</label><input type="number" id="hl-road-level" min="-5000" max="5000" step="50" /></div>
+              <p class="pane-hint">道路からの高さ = 敷地が前面道路より高い分（低ければ負）。1m を超える分は半分だけ効きます。</p>
+              <label class="row check">
+                <input type="checkbox" id="hl-road-show-2d" />
+                <span>2D 図面に道路斜線の線を表示（一点鎖線）</span>
+              </label>
+              <p id="hl-road-status2" class="pane-hint"></p>
+              <table class="hl-table hl-result" id="hl-road-result"></table>
+              <p class="pane-hint">道路斜線は天空率を使うと外せることが多いので、超えても「置けない」とは限りません（天空率しだい。ハウスメーカーに相談）。見送るかどうかは、北側の赤で判断してください。</p>
+            </div>
+          </div>
+        </div>
+      </section>
       </div>
 
       <!-- 日射シミュレーション パネル（3D表示中のみ） -->
