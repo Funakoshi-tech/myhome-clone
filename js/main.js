@@ -263,6 +263,11 @@ function wireFloatingPanels() {
     floorBtn.setAttribute('aria-expanded', String(open));
   });
 
+  // ポップオーバー内の操作で閉じないようにする
+  floorPop?.addEventListener('click', (e) => e.stopPropagation());
+  $('#floor-copy')?.addEventListener('click', copyFloor);
+  $('#floor-paste')?.addEventListener('click', pasteFloor);
+
   const bgBtn = $('#bg-menu-btn');
   const bgMenu = $('#bg-menu');
   bgBtn?.addEventListener('click', (e) => {
@@ -1505,8 +1510,49 @@ function deleteButton(label) {
   return b;
 }
 
+// 階のコピー。プランを切り替えても残す（ページを読み込み直すと消える）
+let floorClip = null;
+
+function copyFloor() {
+  const plan = store.current();
+  const floor = M.getFloor(plan, ui.floorId);
+  if (!M.hasFloorContents(floor)) {
+    showAlert({ message: `${floor.id} には、コピーするものがありません。` });
+    return;
+  }
+  floorClip = { label: `「${plan.meta.name}」の ${floor.id}`, data: M.copyFloorContents(floor) };
+  buildFloorInfo();
+}
+
+async function pasteFloor() {
+  if (!floorClip) return;
+  const floor = M.getFloor(store.current(), ui.floorId);
+  if (M.hasFloorContents(floor)) {
+    const ok = await showConfirm({
+      title: 'この階に貼り付け',
+      message: `${floor.id} の今の内容を、${floorClip.label} で置き換えます。「元に戻す」（⌘Z / Ctrl+Z）で戻せます。`,
+      okText: '置き換える',
+      danger: true,
+    });
+    if (!ok) return;
+  }
+  let items = [];
+  setTool('select');
+  ui.selection = null;
+  store.update((plan) => { items = M.pasteFloorContents(plan, ui.floorId, floorClip.data); });
+  // まとめて選んだ状態にして、そのままドラッグで位置を合わせられるようにする
+  closeFloatingPanels();
+  ui.selection = items.length > 1 ? { kind: 'group', items } : items[0] || null;
+  refreshPanels();
+  editor.draw();
+}
+
 function buildFloorInfo() {
   const el = $('#floor-info');
+  $('#floor-paste').disabled = !floorClip;
+  $('#floor-clip-note').textContent = floorClip
+    ? `コピー中：${floorClip.label}。貼り付け先のプランと階を開いて「この階に貼り付け」を押してください。`
+    : 'コピーした階は、別のプランを開いて貼り付けられます。敷地と下絵は変わりません。';
   const plan = store.current();
   const floor = M.getFloor(plan, ui.floorId);
   const tatami = plan.meta.tatamiM2 || 1.62;

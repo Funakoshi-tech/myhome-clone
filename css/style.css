@@ -1096,3 +1096,7 @@ body.plan-list-mode { overflow: auto; }
 .parking-timeline-row input { flex: 1; }
 .parking-trails > div { display: flex; align-items: center; gap: 6px; padding: 2px 0; }
 .parking-trails .swatch { width: 12px; height: 4px; border-radius: 2px; flex: none; }
+
+/* フロア情報の階コピー */
+#floor-info-popover .btn { margin-top: 6px; }
+#floor-info-popover .btn:disabled { opacity: 0.5; cursor: default; }

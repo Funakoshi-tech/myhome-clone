@@ -971,6 +971,64 @@ export function defaultFloor(id, level) {
   };
 }
 
+const FLOOR_CONTENT_KEYS = ['rooms', 'walls', 'openings', 'removedWallEdges', 'furniture', 'stairs', 'partitions'];
+
+/** 階の中身（部屋・壁・建具・家具・階段・追加壁・天井高）の控えを作る。敷地と下絵は含めない */
+export function copyFloorContents(floor) {
+  const clip = { ceilingHeightMM: floor.ceilingHeightMM };
+  for (const key of FLOOR_CONTENT_KEYS) clip[key] = JSON.parse(JSON.stringify(floor[key] || []));
+  return clip;
+}
+
+export function hasFloorContents(floor) {
+  return FLOOR_CONTENT_KEYS.some((key) => key !== 'removedWallEdges' && (floor[key] || []).length > 0);
+}
+
+/**
+ * 控えた中身で階を置き換える。同じプランの別の階に貼っても ID が重ならないよう振り直す。
+ * 敷地があって建物がその外に出る場合だけ、敷地の中央へ 0.5P 刻みで寄せる。
+ * @returns 貼り付けた部屋・家具・階段・追加壁（まとめて選択するための一覧）
+ */
+export function pasteFloorContents(plan, floorId, clip) {
+  const floor = getFloor(plan, floorId);
+  const data = JSON.parse(JSON.stringify(clip));
+  const ids = new Map();
+  for (const [key, prefix] of [['rooms', 'room'], ['openings', 'op'], ['furniture', 'fur'], ['stairs', 'stair'], ['partitions', 'part']]) {
+    for (const o of data[key]) ids.set(o.id, uid(prefix));
+  }
+  const roomIds = data.rooms.map((r) => r.id);
+  for (const w of data.walls) {
+    const rid = roomIds.find((id) => w.id.includes(id));
+    ids.set(w.id, rid ? w.id.replace(rid, ids.get(rid)) : uid('w'));
+  }
+  const renew = (v) => {
+    if (typeof v === 'string') return ids.get(v) ?? v;
+    if (Array.isArray(v)) return v.map(renew);
+    if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, renew(x)]));
+    return v;
+  };
+  for (const key of FLOOR_CONTENT_KEYS) floor[key] = renew(data[key]);
+  floor.ceilingHeightMM = data.ceilingHeightMM;
+
+  const items = [['rooms', 'room'], ['furniture', 'furniture'], ['stairs', 'stair'], ['partitions', 'partition']]
+    .flatMap(([key, kind]) => floor[key].map((o) => ({ kind, id: o.id })));
+
+  const site = plan.site?.boundary || [];
+  const points = floor.rooms.flatMap((r) => r.polygon);
+  if (site.length >= 3 && points.length) {
+    const b = polygonBounds(points);
+    const center = { x: (b.minX + b.maxX) / 2, z: (b.minZ + b.maxZ) / 2 };
+    if (!pointInPolygon(center, site)) {
+      const s = polygonBounds(site);
+      const dx = snap((s.minX + s.maxX) / 2 - center.x, 2);
+      const dz = snap((s.minZ + s.maxZ) / 2 - center.z, 2);
+      translateFloorItems(floor, items, dx, dz, plan);
+    }
+  }
+  applyWallHeights(floor);
+  return items;
+}
+
 /** 追加壁の端点（世界座標 mm） */
 export function partitionEndpoints(p) {
   const rad = (p.rotationDeg || 0) * Math.PI / 180;
