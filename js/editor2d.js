@@ -3262,7 +3262,7 @@ export class Editor2D {
 
     const sPX = Math.floor(tl.x / P) * P, ePX = Math.ceil(br.x / P) * P;
     const sPZ = Math.floor(tl.z / P) * P, ePZ = Math.ceil(br.z / P) * P;
-    ctx.lineWidth = 1; ctx.strokeStyle = '#ccd4de'; ctx.beginPath();
+    ctx.lineWidth = 1; ctx.strokeStyle = '#a3afc0'; ctx.beginPath();
     for (let x = sPX; x <= ePX; x += P) { const s = this.worldToScreen(x, 0).x; ctx.moveTo(s, 0); ctx.lineTo(s, this.cssH); }
     for (let z = sPZ; z <= ePZ; z += P) { const s = this.worldToScreen(0, z).y; ctx.moveTo(0, s); ctx.lineTo(this.cssW, s); }
     ctx.stroke();
