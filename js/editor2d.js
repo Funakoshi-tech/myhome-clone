@@ -3254,10 +3254,31 @@ export class Editor2D {
     if (this.cam.scale * sub > 6) {
       const sX = Math.floor(tl.x / sub) * sub, eX = Math.ceil(br.x / sub) * sub;
       const sZ = Math.floor(tl.z / sub) * sub, eZ = Math.ceil(br.z / sub) * sub;
-      ctx.lineWidth = 1; ctx.strokeStyle = '#e1e6ec'; ctx.beginPath();
-      for (let x = sX; x <= eX; x += sub) { const s = this.worldToScreen(x, 0).x; ctx.moveTo(s, 0); ctx.lineTo(s, this.cssH); }
-      for (let z = sZ; z <= eZ; z += sub) { const s = this.worldToScreen(0, z).y; ctx.moveTo(0, s); ctx.lineTo(this.cssW, s); }
-      ctx.stroke();
+      // 0.5P の線は実線、0.25P で増える線は点線
+      const half = P / 2;
+      const isHalfLine = (v) => Math.abs(v / half - Math.round(v / half)) < 1e-6;
+      const origin = this.worldToScreen(0, 0);
+      for (const dashed of div > 2 ? [false, true] : [false]) {
+        ctx.lineWidth = 1; ctx.strokeStyle = dashed ? '#d3dae3' : '#e1e6ec';
+        ctx.setLineDash(dashed ? [3, 3] : []);
+        // 点線の位相は図面に固定する（画面を動かしても点が流れないように）
+        ctx.beginPath();
+        ctx.lineDashOffset = -origin.y;
+        for (let x = sX; x <= eX; x += sub) {
+          if (isHalfLine(x) === dashed) continue;
+          const s = this.worldToScreen(x, 0).x; ctx.moveTo(s, 0); ctx.lineTo(s, this.cssH);
+        }
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.lineDashOffset = -origin.x;
+        for (let z = sZ; z <= eZ; z += sub) {
+          if (isHalfLine(z) === dashed) continue;
+          const s = this.worldToScreen(0, z).y; ctx.moveTo(0, s); ctx.lineTo(this.cssW, s);
+        }
+        ctx.stroke();
+      }
+      ctx.setLineDash([]);
+      ctx.lineDashOffset = 0;
     }
 
     const sPX = Math.floor(tl.x / P) * P, ePX = Math.ceil(br.x / P) * P;
