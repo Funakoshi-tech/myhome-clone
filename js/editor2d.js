@@ -10,7 +10,7 @@ import { vehicleBodyColor } from './vehicleTint.js';
 import { drawBicycle2d } from './bicycleDraw2d.js';
 import { drawPlant2d } from './plantDraw2d.js';
 import {
-  ptSegDistScreen, pointInPolygonScreen, pointInTriangle, segIntersectsRect,
+  ptSegDistScreen, pointInPolygonScreen, segIntersectsRect,
 } from './geometry2d.js';
 import {
   openingWallFor, openingWallAxes, applyOpeningToWall as applyOpeningToWallModel,
@@ -371,7 +371,8 @@ export class Editor2D {
 
   /** クリック位置から建具までの距離（px）。ヒット外は Infinity */
   _openingHitDist(sx, sy, op, wall) {
-    const HIT = 14;
+    // 扉の線と弧は、壁の建具本体より狭い範囲（14 - 6 = 8px）で反応させる
+    const SWING_PENALTY = 6;
     let best = Infinity;
     const consider = (d) => { if (d < best) best = d; };
 
@@ -392,19 +393,18 @@ export class Editor2D {
         ].map(([off, nt]) => this.worldToScreen(ax + ux * off + nx * nt, az + uz * off + nz * nt));
         if (pointInPolygonScreen(sx, sy, corners)) return 0;
 
+        // 扇形の内側では反応させず、扉の線と開きの弧の近くだけにする（隣の家具を触れるように）
         const hingeS = this.worldToScreen(g.hingeW.x, g.hingeW.z);
         const leafS = this.worldToScreen(g.leafEndW.x, g.leafEndW.z);
         const otherS = this.worldToScreen(g.otherW.x, g.otherW.z);
-        if (pointInTriangle(sx, sy, hingeS, otherS, leafS)) return 0;
-        consider(ptSegDistScreen(sx, sy, hingeS, leafS));
+        consider(ptSegDistScreen(sx, sy, hingeS, leafS) + SWING_PENALTY);
 
         const r = Math.hypot(otherS.x - hingeS.x, otherS.y - hingeS.y);
-        const dx = sx - hingeS.x, dy = sy - hingeS.y;
-        const dist = Math.hypot(dx, dy);
-        if (dist <= r + HIT) consider(Math.max(0, Math.abs(dist - r) - 2));
-
-        const hs = this.worldToScreen(g.handleW.x, g.handleW.z);
-        consider(Math.hypot(sx - hs.x, sy - hs.y));
+        const sweep = this._normAng(g.openAng - g.closedAng);
+        const at = this._normAng(Math.atan2(sy - hingeS.y, sx - hingeS.x) - g.closedAng) * Math.sign(sweep);
+        if (at >= 0 && at <= Math.abs(sweep)) {
+          consider(Math.abs(Math.hypot(sx - hingeS.x, sy - hingeS.y) - r) + SWING_PENALTY);
+        }
       }
     }
 
@@ -424,6 +424,19 @@ export class Editor2D {
     return dragTargetWall(cur && !M.isWallEdgeRemoved(floor, cur) ? cur : null, hitWall, w);
   }
 
+  /** 家具の上を指していて、建具の壁部分の外なら、建具より家具を優先する */
+  _openingYieldsToFurniture(sx, sy, op, wall) {
+    const w = this.screenToWorld(sx, sy);
+    const onFurniture = (this._floor().furniture || []).some((f) => (
+      M.pointInOrientedRect(w, f.x, f.z, f.wMM, f.dMM, f.rotationDeg || 0)));
+    if (!onFurniture) return false;
+    const a = openingWallAxes(wall, op);
+    if (!a) return true;
+    const along = (w.x - a.ax) * a.ux + (w.z - a.az) * a.uz;
+    const across = (w.x - a.ax) * a.nx + (w.z - a.az) * a.nz;
+    return !(along >= a.oStart && along <= a.oEnd && Math.abs(across) <= a.halfT);
+  }
+
   /** 画面上の建具ヒット（最も近いもの） */
   _openingAt(sx, sy) {
     const floor = this._floor();
@@ -433,7 +446,7 @@ export class Editor2D {
     for (let i = (floor.openings || []).length - 1; i >= 0; i--) {
       const op = floor.openings[i];
       const wall = this._openingWallFor(floor, op);
-      if (!wall) continue;
+      if (!wall || this._openingYieldsToFurniture(sx, sy, op, wall)) continue;
       const d = this._openingHitDist(sx, sy, op, wall);
       if (d <= bestDist) {
         bestDist = d;
@@ -888,7 +901,8 @@ export class Editor2D {
           }
         }
         if (wall) {
-          if (this._openingHitDist(sx, sy, op, wall) <= 15) {
+          if (this._openingHitDist(sx, sy, op, wall) <= 15
+            && !this._openingYieldsToFurniture(sx, sy, op, wall)) {
             this.drag = {
               kind: 'move-opening', id: op.id, wallId: wall.id,
               startW: w, origOffset: op.offsetMM,
