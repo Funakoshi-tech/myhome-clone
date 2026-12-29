@@ -8,6 +8,7 @@ import { drawStair2d } from './stairDraw2d.js';
 import { getFurnitureIcon, requestFurnitureIcon } from './furnitureIcon2d.js';
 import { vehicleBodyColor } from './vehicleTint.js';
 import { drawBicycle2d } from './bicycleDraw2d.js';
+import { drawTrike2d } from './trikeDraw2d.js';
 import { drawPlant2d } from './plantDraw2d.js';
 import {
   ptSegDistScreen, pointInPolygonScreen, segIntersectsRect,
@@ -4449,6 +4450,8 @@ export class Editor2D {
 
     if (cat?.procedural === 'bicycle') {
       drawBicycle2d(ctx, sc, f, hw, hd);
+    } else if (cat?.procedural?.startsWith('trike:')) {
+      drawTrike2d(ctx, cat.procedural.slice(6), sc, f, hw, hd);
     } else if (cat?.procedural?.startsWith('plant:')) {
       drawPlant2d(ctx, cat.procedural.slice(6), sc, f, hw, hd);
     } else if (modelPath) {

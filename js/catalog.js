@@ -56,6 +56,9 @@ export const FURNITURE = [
   { id: 'carKei', name: '車（軽自動車）', wMM: 1475, dMM: 3395, hMM: 1525, color: '#fffffa', modelBodyColor: '#fffffa', kind: 'vehicle', model3d: `${KENNEY_CARS_GLB}/hatchback-sports.glb` },
   // 自転車は 3D 素材が無いので、2D は bicycleDraw2d.js・3D は bicycleModel3d.js で描く
   { id: 'bicycle', name: '自転車', wMM: 600, dMM: 1900, hMM: 1100, color: '#2e86c1', kind: 'vehicle', procedural: 'bicycle' },
+  // 電動三輪は trikeSpec.js の寸法。2D は trikeDraw2d.js・3D は trikeModel3d.js で描く
+  { id: 'urbanTriker', name: 'アーバントライカー', wMM: 1190, dMM: 2300, hMM: 1520, color: '#1c1d22', kind: 'vehicle', procedural: 'trike:urban' },
+  { id: 'evTuktuk', name: 'EVトゥクトゥク', wMM: 995, dMM: 2010, hMM: 1600, color: '#f2f3ef', kind: 'vehicle', procedural: 'trike:tuktuk' },
   // 植栽（左パネルの「外構」に並ぶ）。鉢植え以外は 2D を plantDraw2d.js、3D を plantModel3d.js で描く。色は葉の色
   { id: 'plantTree', name: 'シンボルツリー', wMM: 2000, dMM: 2000, hMM: 3500, color: '#4f8a3a', category: 'planting', procedural: 'plant:tree' },
   { id: 'plantConifer', name: 'コニファー', wMM: 900, dMM: 900, hMM: 2500, color: '#2f6b3a', category: 'planting', procedural: 'plant:conifer' },
