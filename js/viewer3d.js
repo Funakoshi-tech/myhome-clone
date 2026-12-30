@@ -747,24 +747,15 @@ export class Viewer3D {
 
     if (roofPlan) this._addHipRoof(fg, roofPlan, ceilingY, isOcc);
 
-    for (const { wall, ops } of M.wallsToRender(floor)) {
+    for (const { wall, ops } of M.wallsAndPartitionsToRender(floor)) {
       const wallGroup = this._buildWallWithOpenings(wall, ops, isOcc ? OCCLUDER_MAT : null, { occluder: isOcc });
       if (!wallGroup) continue;
       const rid = wall.roomId || null;
+      const kind = wall.partition ? 'partition' : 'wall';
       wallGroup.traverse((o) => {
-        if (o.isMesh) o.userData = { roomId: rid, kind: 'wall' };
+        if (o.isMesh) o.userData = { roomId: rid, kind };
       });
       fg.add(wallGroup);
-    }
-
-    for (const p of (floor.partitions || [])) {
-      const partGroup = this._buildPartition(p, floor, isOcc ? OCCLUDER_MAT : null);
-      if (partGroup) {
-        partGroup.traverse((o) => {
-          if (o.isMesh) o.userData = { roomId: null, kind: 'partition' };
-        });
-        fg.add(partGroup);
-      }
     }
 
     // 下の階から上がってきた階段の上（この階に階段が無い場所）: この階の高さで外に面する辺を外壁で囲う
@@ -934,7 +925,11 @@ export class Viewer3D {
   }
 
   _wallForRoom(floor, op, room) {
-    const wall = floor.walls.find((w) => w.id === op.wallId);
+    if (M.isPartitionOpening(op)) {
+      const pw = M.findWall(floor, op.wallId);
+      return pw && M.isWallOnRoomEdge(pw, room) ? pw : null;
+    }
+    const wall = M.findWall(floor, op.wallId);
     if (!wall) return null;
     if (M.inferWallRoomId(wall) === room.id) return wall;
     const key = M.wallEdgeKeyFromWall(wall);
@@ -1116,26 +1111,6 @@ export class Viewer3D {
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     return mesh;
-  }
-
-  /** 追加壁（床〜天井） */
-  _buildPartition(p, floor, mat = null) {
-    const H = (floor.ceilingHeightMM || 2400) * MM;
-    const L = p.lengthMM * MM;
-    const T = (p.thicknessMM || 120) * MM;
-    const ang = -((p.rotationDeg || 0) * Math.PI) / 180;
-    const useMat = mat || this._materials.wall;
-    const group = new THREE.Group();
-    group.position.set(p.x * MM, 0, p.z * MM);
-    group.rotation.y = ang;
-    const geo = new THREE.BoxGeometry(L, H, T);
-    const mesh = new THREE.Mesh(geo, useMat);
-    mesh.position.y = H / 2;
-    mesh.castShadow = !useMat.transparent;
-    mesh.receiveShadow = true;
-    group.add(mesh);
-    group.userData = { kind: 'partition' };
-    return group;
   }
 
   // 建具開口を考慮して壁を分割描画する。

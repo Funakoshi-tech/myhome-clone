@@ -94,6 +94,11 @@ export class ParkingSimController {
       if (room && (M.isOutdoorRoom(room) || M.isFloorOnlyRoom(room))) continue;
       segs.push({ a: w.start, b: w.end });
     }
+    // 追加壁はすべて障害物
+    for (const p of floor.partitions || []) {
+      const { start, end } = M.partitionEndpoints(p);
+      segs.push({ a: start, b: end });
+    }
     return segs;
   }
 

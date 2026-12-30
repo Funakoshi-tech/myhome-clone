@@ -14,6 +14,8 @@
 //   marginMM, show: { contour2d },
 // }
 
+import { allWalls } from './model.js';
+
 // ─── 斜線の式（segments） ─────────────────────────────
 // H(d) = baseMM + slope × (d − fromMM)（fromMM ≤ d < toMM）。toMM = null は上限なし。
 
@@ -575,7 +577,7 @@ export function roadSetbackMM(plan, frame = roadEdgeFrame(plan?.site)) {
   let best = Infinity;
   for (const f of floors) {
     if ((f.level || 0) !== minLevel) continue;
-    for (const w of f.walls || []) {
+    for (const w of allWalls(f)) {
       if (!w?.start || !w?.end) continue;
       // 外面は中心線から厚みの半分。道路に平行な壁ほど丸ごと効き、直交する壁は効かない
       const wl = Math.hypot(w.end.x - w.start.x, w.end.z - w.start.z);

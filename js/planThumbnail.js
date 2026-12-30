@@ -39,6 +39,7 @@ function planBounds(plan) {
       for (const p of room.polygon) b = expandBounds(b, p);
     }
     b = appendStairBounds(b, floor);
+    for (const wall of M.allWalls(floor)) b = expandBounds(expandBounds(b, wall.start), wall.end);
   }
   return b;
 }
@@ -47,6 +48,10 @@ function floorBounds(floor) {
   let b = null;
   for (const room of floor.rooms) {
     for (const p of room.polygon) b = expandBounds(b, p);
+  }
+  for (const p of floor.partitions || []) {
+    const { start, end } = M.partitionEndpoints(p);
+    b = expandBounds(expandBounds(b, start), end);
   }
   return appendStairBounds(b, floor);
 }
@@ -86,7 +91,7 @@ function drawFloorContent(ctx, floor, toScreen, scale, opts = {}) {
     ctx.stroke();
   }
 
-  for (const wall of floor.walls) {
+  for (const wall of M.allWalls(floor)) {
     const a = toScreen(wall.start.x, wall.start.z);
     const b = toScreen(wall.end.x, wall.end.z);
     ctx.lineWidth = 1.5;
@@ -143,7 +148,7 @@ export function renderPlanThumbnail(plan, canvas, opts = {}) {
   const floor = floorId ? M.getFloor(plan, floorId) : pickPreviewFloor(plan);
   const bounds = floorId ? floorBounds(floor) : planBounds(plan);
 
-  const hasContent = floor.rooms.length || (floor.stairs || []).length;
+  const hasContent = floor.rooms.length || (floor.stairs || []).length || (floor.partitions || []).length;
   if (!bounds || !hasContent) {
     ctx.fillStyle = '#9aa3b0';
     ctx.font = '500 13px system-ui, sans-serif';

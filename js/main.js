@@ -1264,7 +1264,7 @@ function buildPropsContent() {
     const op = (floor.openings || []).find((x) => x.id === sel.id);
     if (!op) { body.textContent = '—'; return; }
     const def = getOpeningType(op.type);
-    const wall = floor.walls?.find((w) => w.id === op.wallId);
+    const wall = M.findWall(floor, op.wallId);
     const wallLen = wall ? Math.round(Math.hypot(
       wall.end.x - wall.start.x, wall.end.z - wall.start.z,
     )) : 0;
@@ -1275,10 +1275,18 @@ function buildPropsContent() {
     if (wall) {
       const ext = M.isExteriorWall(wall, floor, store.current());
       body.appendChild(readonlyRow('壁区分', ext ? '外壁' : '内壁（間仕切り）'));
+      if (wall.partition) {
+        const pick = document.createElement('button');
+        pick.type = 'button';
+        pick.className = 'btn wide';
+        pick.textContent = 'この追加壁を選択';
+        pick.addEventListener('click', () => editor.selectPartition(wall.id));
+        body.appendChild(pick);
+      }
       body.appendChild(field('壁厚 (mm)', inputNumber(wall.thicknessMM ?? 120, (v) => {
         store.update((plan) => {
           const fl = M.getFloor(plan, ui.floorId);
-          const w = fl.walls.find((x) => x.id === wall.id);
+          const w = [...fl.walls, ...(fl.partitions || [])].find((x) => x.id === wall.id);
           if (w) w.thicknessMM = Math.max(50, Math.round(v));
         });
         editor.draw();
@@ -1372,8 +1380,8 @@ function buildPropsContent() {
     body.appendChild(readonlyRow('高さ', `${ceil}mm（階の天井高に追従）`));
 
     body.appendChild(field('長さ (mm)', inputNumber(p.lengthMM, (v) => {
-      editor.applyToSelection((pt) => {
-        pt.lengthMM = Math.max(M.P_MM / 2, M.snap(v, plan.meta.snapDivisions || 2));
+      editor.applyToSelection((pt, fl) => {
+        M.setPartitionLength(fl, pt, Math.max(M.P_MM / 2, M.snap(v, plan.meta.snapDivisions || 2)));
       });
     })));
 

@@ -121,6 +121,7 @@ function _isBuildingPerimeterWall(wall, walls) {
 
 /** 外壁判定：敷地境界・建物外周・屋外（バルコニー等）に面する壁 */
 export function isExteriorWall(wall, floor, plan) {
+  if (wall.partition) return isPartitionOnExterior(wall, floor, plan);
   if (_wallTouchesSiteBoundary(wall, plan?.site?.boundary)) return true;
   if (_isBuildingPerimeterWall(wall, floor.walls || [])) return true;
   return _wallAdjoinsOutdoorRoom(wall, floor);
@@ -182,6 +183,11 @@ export function applyConstructionWallThickness(plan) {
     const exterior = classifyExteriorWalls(floor, plan);
     for (const wall of floor.walls || []) {
       wall.thicknessMM = wallThicknessPreset(plan, exterior.get(wall.id));
+    }
+    // 追加壁は、外壁の線上にあれば外壁の厚み、それ以外は内壁の厚み
+    for (const p of floor.partitions || []) {
+      const onOuter = isPartitionOnExterior(partitionWall(floor, p), floor, plan);
+      p.thicknessMM = wallThicknessPreset(plan, onOuter);
     }
   }
 }
@@ -575,7 +581,89 @@ export function wallEdgeKey(start, end) {
 }
 
 export function wallEdgeKeyFromWall(wall) {
+  // 追加壁は動かしても建具が付いたままになるように、位置ではなく ID で識別する
+  if (wall.partition) return partitionKey(wall.id);
   return wallEdgeKey(wall.start, wall.end);
+}
+
+const PARTITION_KEY = 'part:';
+const partitionKey = (id) => `${PARTITION_KEY}${id}`;
+
+/** 建具が追加壁に付いているか */
+export function isPartitionOpening(op) {
+  return !!op?.wallEdgeKey?.startsWith(PARTITION_KEY);
+}
+
+/** 追加壁を、建具を付けられる「壁」の形にする */
+export function partitionWall(floor, p) {
+  return {
+    id: p.id,
+    partition: true,
+    ...partitionEndpoints(p),
+    thicknessMM: p.thicknessMM || 120,
+    heightMM: floor.ceilingHeightMM || 2400,
+  };
+}
+
+/** 壁の両端と中点がすべて部屋の辺の上にあるか */
+export function isWallOnRoomEdge(wall, room) {
+  const poly = room?.polygon || [];
+  return _wallSamples(wall).every((pt) => poly.some((a, i) => pointToSegmentDist(pt, a, poly[(i + 1) % poly.length]) < 5));
+}
+
+function _wallSamples({ start, end }) {
+  return [start, { x: (start.x + end.x) / 2, z: (start.z + end.z) / 2 }, end];
+}
+
+/** 追加壁が外壁の線上にあるか（複数の外壁にまたがってもよい） */
+export function isPartitionOnExterior(wall, floor, plan) {
+  const outer = (floor.walls || []).filter((w) => isExteriorWall(w, floor, plan));
+  return _wallSamples(wall).every((pt) => outer.some((w) => pointToSegmentDist(pt, w.start, w.end) < 5));
+}
+
+/** 追加壁の長さを変える。中心は固定なので、建具がその場に残るよう offset をずらす */
+export function setPartitionLength(floor, p, lengthMM) {
+  const shift = (lengthMM - p.lengthMM) / 2;
+  p.lengthMM = lengthMM;
+  for (const op of openingsForPartition(floor, p.id)) op.offsetMM += shift;
+  fitPartitionOpenings(floor);
+}
+
+/** 部屋の壁と追加壁 */
+export function allWalls(floor) {
+  return [...(floor.walls || []), ...(floor.partitions || []).map((p) => partitionWall(floor, p))];
+}
+
+export function findWall(floor, id) {
+  const wall = (floor.walls || []).find((w) => w.id === id);
+  if (wall) return wall;
+  const p = (floor.partitions || []).find((x) => x.id === id);
+  return p ? partitionWall(floor, p) : undefined;
+}
+
+/** 追加壁に付く建具（offsetMM 順） */
+export function openingsForPartition(floor, id) {
+  return (floor.openings || []).filter((op) => op.wallId === id).sort((a, b) => a.offsetMM - b.offsetMM);
+}
+
+/** 描画・衝突に使う壁と建具の組（部屋の壁 + 追加壁） */
+export function wallsAndPartitionsToRender(floor) {
+  return [
+    ...wallsToRender(floor),
+    ...(floor.partitions || []).map((p) => ({ wall: partitionWall(floor, p), ops: openingsForPartition(floor, p.id) })),
+  ];
+}
+
+/** 追加壁を消した・縮めた後に、建具を壁の中に収める（壁が無くなった建具は消す） */
+export function fitPartitionOpenings(floor) {
+  const byId = new Map((floor.partitions || []).map((p) => [p.id, p]));
+  floor.openings = (floor.openings || []).filter((op) => !isPartitionOpening(op) || byId.has(op.wallId));
+  for (const op of floor.openings) {
+    if (!isPartitionOpening(op)) continue;
+    const len = byId.get(op.wallId).lengthMM;
+    op.widthMM = Math.min(op.widthMM, len);
+    op.offsetMM = Math.max(op.widthMM / 2, Math.min(len - op.widthMM / 2, op.offsetMM));
+  }
 }
 
 export function isWallEdgeRemoved(floor, wall) {
@@ -590,6 +678,7 @@ export function removeWallEdges(floor, edgeKeys) {
   }
   const removed = new Set(edgeKeys);
   floor.openings = (floor.openings || []).filter((op) => {
+    if (isPartitionOpening(op)) return true;
     const w = floor.walls.find((wl) => wl.id === op.wallId);
     return w && !removed.has(wallEdgeKeyFromWall(w));
   });
@@ -1002,7 +1091,10 @@ export function pasteFloorContents(plan, floorId, clip) {
     ids.set(w.id, rid ? w.id.replace(rid, ids.get(rid)) : uid('w'));
   }
   const renew = (v) => {
-    if (typeof v === 'string') return ids.get(v) ?? v;
+    if (typeof v === 'string') {
+      if (v.startsWith(PARTITION_KEY)) return partitionKey(renew(v.slice(PARTITION_KEY.length)));
+      return ids.get(v) ?? v;
+    }
     if (Array.isArray(v)) return v.map(renew);
     if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, renew(x)]));
     return v;

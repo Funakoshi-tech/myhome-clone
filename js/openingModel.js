@@ -6,7 +6,7 @@ import * as M from './model.js';
 /** 建具が参照する壁（wallId / wallEdgeKey で解決） */
 export function openingWallFor(floor, op) {
   if (!op) return null;
-  let wall = floor.walls.find((w) => w.id === op.wallId);
+  let wall = M.findWall(floor, op.wallId);
   if (wall && !M.isWallEdgeRemoved(floor, wall)) return wall;
   if (op.wallEdgeKey) {
     wall = floor.walls.find((w) => M.wallEdgeKeyFromWall(w) === op.wallEdgeKey);

@@ -105,13 +105,9 @@ function splitWallSolidSegments(wall, openings) {
 
 export function buildCollisionSegments(floor) {
   const segs = [];
-  for (const { wall, ops } of M.wallsToRender(floor)) {
+  for (const { wall, ops } of M.wallsAndPartitionsToRender(floor)) {
     if (M.isWallEdgeRemoved(floor, wall)) continue;
     segs.push(...splitWallSolidSegments(wall, ops));
-  }
-  for (const p of floor.partitions || []) {
-    const { start, end } = M.partitionEndpoints(p);
-    segs.push({ start, end, thicknessMM: p.thicknessMM });
   }
   return segs;
 }
@@ -287,7 +283,7 @@ function hasDoorLikeOpening(floor, wall) {
   return (floor.openings || []).some((op) => {
     if (!isPassableOpening(op)) return false;
     if (op.wallEdgeKey === key) return true;
-    const ref = floor.walls.find((w) => w.id === op.wallId);
+    const ref = M.findWall(floor, op.wallId);
     return ref && M.wallEdgeKeyFromWall(ref) === key;
   });
 }

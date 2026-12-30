@@ -18,6 +18,7 @@ import {
   dragTargetWall, dragOpeningOffset, doorSwing,
 } from './openingModel.js';
 import * as SITE from './sitePolygon.js';
+import { showAlert } from './dialog.js';
 import * as ORI from './siteOrientation.js';
 
 // 緑丸回転ハンドルのクリック判定半径（px）
@@ -420,8 +421,9 @@ export class Editor2D {
   /** 建具ドラッグ中の対象壁（カーソル下の壁を優先、なければ現在の壁でデルタ移動） */
   _openingDragWall(w, sx, sy, drag) {
     const floor = this._floor();
-    const hitWall = this._wallHitTest(sx, sy, 28);
-    const cur = floor.walls.find((wl) => wl.id === drag.wallId);
+    const moving = (floor.openings || []).find((o) => o.id === drag.id);
+    const hitWall = this._wallHitTest(sx, sy, 28, { minLenMM: moving?.widthMM });
+    const cur = M.findWall(floor, drag.wallId);
     return dragTargetWall(cur && !M.isWallEdgeRemoved(floor, cur) ? cur : null, hitWall, w);
   }
 
@@ -463,7 +465,7 @@ export class Editor2D {
     this.store.update((plan) => {
       const floor = M.getFloor(plan, this.ui.floorId);
       const o = (floor.openings || []).find((x) => x.id === sel.id);
-      const wall = floor.walls.find((w) => w.id === o?.wallId);
+      const wall = M.findWall(floor, o?.wallId);
       if (o && o.type === 'door' && wall) {
         o[field] = !o[field];
         o.doorFlipV2 = true;
@@ -991,7 +993,7 @@ export class Editor2D {
           };
           return;
         }
-        if (this._partitionHitDist(sx, sy, p) <= 16) {
+        if (this._partitionHitDist(sx, sy, p) <= 16 && this._openingAt(sx, sy)?.wallId !== p.id) {
           this.drag = {
             kind: 'move-partition', id: p.id, startW: w, ox: p.x, oz: p.z,
             ...this._clickStartMeta(sx, sy),
@@ -1273,7 +1275,7 @@ export class Editor2D {
     if (d.kind === 'rotate-opening') {
       const floor = this._floor();
       const op = (floor.openings || []).find((x) => x.id === d.id);
-      const wall = floor.walls.find((wl) => wl.id === d.wallId);
+      const wall = M.findWall(floor, d.wallId);
       if (op && wall) {
         this._applyOpeningWallFaceSnap(op, wall, d.centerW, w);
         const g = this._openingRotateLayout(wall, op);
@@ -1330,7 +1332,7 @@ export class Editor2D {
       const wlen = Math.hypot(wdx, wdz);
       if (wlen < 1) return;
       const ux = wdx / wlen, uz = wdz / wlen;
-      const from = floor.walls.find((wl) => wl.id === d.wallId) || wall;
+      const from = M.findWall(floor, d.wallId) || wall;
       const rawMM = mode === 'delta'
         ? dragOpeningOffset(from, d.baseOffset ?? d.origOffset, d.startW, w, wall)
         : (w.x - wall.start.x) * ux + (w.z - wall.start.z) * uz;
@@ -1348,7 +1350,7 @@ export class Editor2D {
     if (d.kind === 'rotate-door') {
       const floor = this._floor();
       const op = (floor.openings || []).find((o) => o.id === d.id);
-      const wall = floor.walls.find((wl) => wl.id === d.wallId);
+      const wall = M.findWall(floor, d.wallId);
       if (op && wall) {
         this._applyDoorRotationSnap(op, wall, d.centerW, w);
         const g = this._doorLayout(wall, op);
@@ -1360,7 +1362,7 @@ export class Editor2D {
     if (d.kind === 'resize-opening') {
       const floor = this._floor();
       const op = (floor.openings || []).find((o) => o.id === d.id);
-      const wall = floor.walls.find((wl) => wl.id === d.wallId);
+      const wall = M.findWall(floor, d.wallId);
       if (op && wall) {
         const wdx = wall.end.x - wall.start.x, wdz = wall.end.z - wall.start.z;
         const wlen = d.wallLenMM || Math.hypot(wdx, wdz);
@@ -1516,7 +1518,11 @@ export class Editor2D {
   }
 
   // ---- ヒットテスト ---------------------------------------------------------
-  _wallHitTest(sx, sy, hitPx = 16) {
+  /**
+   * @param {{minLenMM?: number}|null} [partitions] 指定すると、この長さ以上の追加壁も対象にする（建具の配置・移動用）。
+   *   同じ距離なら部屋の壁を優先する
+   */
+  _wallHitTest(sx, sy, hitPx = 16, partitions = null) {
     const floor = this._floor();
     let best = null;
     let bestDist = hitPx;
@@ -1528,6 +1534,19 @@ export class Editor2D {
       if (d <= bestDist) {
         bestDist = d;
         best = wall;
+      }
+    }
+    if (partitions) {
+      for (const p of floor.partitions || []) {
+        if (p.lengthMM < (partitions.minLenMM || 0)) continue;
+        const wall = M.partitionWall(floor, p);
+        const sa = this.worldToScreen(wall.start.x, wall.start.z);
+        const sb = this.worldToScreen(wall.end.x, wall.end.z);
+        const d = ptSegDistScreen(sx, sy, sa, sb);
+        if (d <= hitPx && (!best || d < bestDist)) {
+          bestDist = d;
+          best = wall;
+        }
       }
     }
     return best;
@@ -1689,6 +1708,9 @@ export class Editor2D {
         return { kind: 'stair', id: s.id };
       }
     }
+    // 追加壁に付いた建具は、下の追加壁より優先する
+    const onPartition = this._openingAt(sx, sy);
+    if (onPartition && M.isPartitionOpening(onPartition)) return { kind: 'opening', id: onPartition.id };
     // 追加壁
     const part = this._partitionAt(sx, sy);
     if (part) return { kind: 'partition', id: part.id };
@@ -2031,8 +2053,14 @@ export class Editor2D {
       this._placePartition(w, sx, sy);
       return;
     }
-    const wall = this._wallHitTest(sx, sy, 24) || this._wallAt(w);
-    if (!wall) return;
+    const wall = this._wallHitTest(sx, sy, 24, { minLenMM: def.widthMM }) || this._wallAt(w);
+    if (!wall) {
+      // 追加壁はあるのに短くて置けない場合は理由を伝える
+      if (this._wallHitTest(sx, sy, 24, {})) {
+        showAlert({ title: '建具を置けません', message: `この壁は${def.name}（幅 ${def.widthMM}mm）より短いです。壁の長さを伸ばしてから置いてください。` });
+      }
+      return;
+    }
     this.store.update((plan) => {
       const fl = M.getFloor(plan, this.ui.floorId);
       const op = {
@@ -2090,7 +2118,9 @@ export class Editor2D {
     const wall = this._wallHitTest(sx, sy, 24) || this._wallAt(w);
     this.store.update((plan) => {
       const fl = M.getFloor(plan, this.ui.floorId);
-      if (wall && this._removeMaguchiAtPoint(fl, wall, w)) {
+      const onPartition = this._wallHitTest(sx, sy, 24, {});
+      if ((wall && this._removeMaguchiAtPoint(fl, wall, w))
+        || (onPartition?.partition && this._removeMaguchiAtPoint(fl, onPartition, w))) {
         this.ui.selection = null;
         return;
       }
@@ -2165,6 +2195,7 @@ export class Editor2D {
       } else if (sel.kind === 'site') {
         plan.site.boundary = [];
       }
+      M.fitPartitionOpenings(floor);
     });
     this.ui.selection = null;
     this.onUI();
@@ -2189,7 +2220,7 @@ export class Editor2D {
       this._clipboard = { kind: 'stair', data: JSON.parse(JSON.stringify(s)) };
     } else if (sel.kind === 'opening') {
       const op = (floor.openings || []).find((x) => x.id === sel.id);
-      const wall = floor.walls.find((w) => w.id === op?.wallId);
+      const wall = M.findWall(floor, op?.wallId);
       if (!op || !wall) return false;
       const data = JSON.parse(JSON.stringify(op));
       data._wallStart = { x: wall.start.x, z: wall.start.z };
@@ -2217,8 +2248,9 @@ export class Editor2D {
     }
     let best = null;
     let bestD = Infinity;
-    for (const w of floor.walls) {
+    for (const w of M.allWalls(floor)) {
       if (M.isWallEdgeRemoved(floor, w)) continue;
+      if (w.partition && Math.hypot(w.end.x - w.start.x, w.end.z - w.start.z) < opData.widthMM - 1) continue;
       const d = M.pointToSegmentDist(centerW, w.start, w.end);
       const wdx = w.end.x - w.start.x, wdz = w.end.z - w.start.z;
       const len = Math.hypot(wdx, wdz);
@@ -2276,7 +2308,7 @@ export class Editor2D {
         data.id = M.uid('op');
         delete data._wallStart;
         delete data._wallEnd;
-        const refWall = floor.walls.find((w) => w.id === data.wallId)
+        const refWall = M.findWall(floor, data.wallId)
           || (data.wallEdgeKey && floor.walls.find((w) => M.wallEdgeKeyFromWall(w) === data.wallEdgeKey));
         let centerW;
         if (refWall) {
@@ -2366,6 +2398,13 @@ export class Editor2D {
     this.onUI();
   }
 
+  /** 建具パネルから、付いている追加壁の選択へ移る */
+  selectPartition(id) {
+    this.ui.selection = { kind: 'partition', id };
+    this.onUI();
+    this.draw();
+  }
+
   rotateSelectedPartition(deg) {
     const sel = this.ui.selection;
     if (!sel || sel.kind !== 'partition') return;
@@ -2393,10 +2432,10 @@ export class Editor2D {
         if (s) { mutator(s); M.syncStairWallOpenings(floor, this._plan()); }
       } else if (sel.kind === 'partition') {
         const p = (floor.partitions || []).find((x) => x.id === sel.id);
-        if (p) mutator(p);
+        if (p) { mutator(p, floor); M.fitPartitionOpenings(floor); }
       } else if (sel.kind === 'opening') {
         const o = (floor.openings || []).find((x) => x.id === sel.id);
-        if (o) mutator(o);
+        if (o) { mutator(o); M.fitPartitionOpenings(floor); }
       } else if (sel.kind === 'wall') {
         for (const key of sel.edgeKeys) {
           for (const w of floor.walls) {
@@ -3033,7 +3072,7 @@ export class Editor2D {
     for (const room of floor.rooms) this._drawRoom(ctx, room, false, drawnRoomEdges);
     this._drawFloorWalls(ctx, floor);
     this._drawMaguchiWallErasure(ctx, floor);
-    for (const p of (floor.partitions || [])) this._drawPartition(ctx, p);
+    for (const p of (floor.partitions || [])) this._drawPartition(ctx, p, { floor });
     for (const op of (floor.openings || [])) {
       const wl = this._openingWallFor(floor, op);
       if (!wl) continue;
@@ -3454,7 +3493,18 @@ export class Editor2D {
     ctx.restore();
   }
 
+  /** 追加壁の長さ。壁の片側に 1 本ずつ出す */
+  _drawPartitionDimensions(ctx, floor) {
+    for (const p of floor.partitions || []) {
+      const { start, end } = M.partitionEndpoints(p);
+      const len = p.lengthMM;
+      const nx = (end.z - start.z) / len, nz = -(end.x - start.x) / len;
+      this._drawDimensionSegment(ctx, start.x, start.z, end.x, end.z, len, nx, nz, 280);
+    }
+  }
+
   _drawWallDimensions(ctx, floor) {
+    this._drawPartitionDimensions(ctx, floor);
     const segments = this._collectExteriorWallSegments(floor);
     if (!segments.length) return;
 
@@ -3496,6 +3546,7 @@ export class Editor2D {
   _drawLowerFloorReference(ctx, floor) {
     for (const room of floor.rooms) this._drawRoom(ctx, room, true);
     this._drawFloorWalls(ctx, floor, { isRef: true });
+    for (const p of (floor.partitions || [])) this._drawPartition(ctx, p, { floor, isRef: true });
     for (const op of (floor.openings || [])) this._drawOpeningSymbol(ctx, op, { floor, isRef: true });
     for (const f of floor.furniture) this._drawFurniture(ctx, f, true);
   }
@@ -3793,31 +3844,54 @@ export class Editor2D {
     return best;
   }
 
-  _drawPartition(ctx, p) {
+  /** 追加壁の塗りつぶし部分（建具の幅を抜いた区間ごとの四隅） */
+  _partitionSolidPolygons(floor, p) {
+    const { start } = M.partitionEndpoints(p);
+    const len = p.lengthMM;
+    const gaps = this._gapsFromOps(M.partitionWall(floor, p), M.openingsForPartition(floor, p.id));
+    const spans = [];
+    let cur = 0;
+    for (const g of gaps) {
+      if (g.start - cur > 0.5) spans.push([cur, g.start]);
+      cur = Math.max(cur, g.end);
+    }
+    if (len - cur > 0.5) spans.push([cur, len]);
+    const rad = (p.rotationDeg || 0) * Math.PI / 180;
+    const ux = Math.cos(rad), uz = Math.sin(rad);
+    return spans.map(([a, b]) => this._partitionCorners({
+      ...p, x: start.x + ux * (a + b) / 2, z: start.z + uz * (a + b) / 2, lengthMM: b - a,
+    }));
+  }
+
+  _drawPartition(ctx, p, { floor = this._floor(), isRef = false } = {}) {
     const corners = this._partitionCorners(p);
+    if (isRef) {
+      // 下の階は部屋の壁と同じ薄い色で（選択や操作の対象にはしない）
+      for (const poly of this._partitionSolidPolygons(floor, p)) {
+        this._polyPath(ctx, poly);
+        ctx.fillStyle = 'rgba(130,130,135,0.38)';
+        ctx.fill();
+      }
+      return;
+    }
     const isSelected = this.ui.selection?.kind === 'partition'
       && this.ui.selection.id === p.id
       && this.ui.tool === 'select';
 
-    this._polyPath(ctx, corners);
-    ctx.fillStyle = isSelected ? 'rgba(74,82,96,0.35)' : 'rgba(74,82,96,0.22)';
-    ctx.fill();
-    ctx.lineWidth = isSelected ? 2.5 : 1.5;
-    ctx.strokeStyle = isSelected ? '#2c7be5' : '#4a5260';
-    ctx.stroke();
-
-    const { start, end } = M.partitionEndpoints(p);
-    const sa = this.worldToScreen(start.x, start.z);
-    const sb = this.worldToScreen(end.x, end.z);
-    const mx = (sa.x + sb.x) / 2;
-    const my = (sa.y + sb.y) / 2;
-    const lenPx = Math.hypot(sb.x - sa.x, sb.y - sa.y);
-    if (lenPx > 28) {
-      ctx.fillStyle = isSelected ? '#1f2733' : '#4a5260';
-      ctx.font = `${Math.max(9, Math.min(11, lenPx * 0.14))}px system-ui, sans-serif`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText('壁', mx, my);
+    // 部屋の壁と同じ濃い塗り。長さと厚みは追加壁の実寸のまま
+    for (const poly of this._partitionSolidPolygons(floor, p)) {
+      this._polyPath(ctx, poly);
+      ctx.fillStyle = '#4a5260';
+      ctx.fill();
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = '#4a5260';
+      ctx.stroke();
+    }
+    if (isSelected) {
+      this._polyPath(ctx, corners);
+      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = '#2c7be5';
+      ctx.stroke();
     }
 
     if (isSelected) {
