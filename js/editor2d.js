@@ -180,6 +180,11 @@ function _snapFurnitureToWalls(x, z, f, floor) {
 }
 
 // ============================================================================
+/** _onMove でフロアを直接書き換えるドラッグ（確定は _commitFloorDrag） */
+const FLOOR_DRAG_KINDS = new Set([
+  'move-furniture', 'move-stair', 'move-stair-edge', 'move-partition', 'move-room', 'move-edge', 'move-opening',
+  'vertex', 'resize-opening', 'rotate-furniture', 'rotate-stair', 'rotate-partition', 'rotate-opening', 'rotate-door',
+]);
 /** 複数選択できる要素の種類 */
 const GROUP_KINDS = new Set(['room', 'furniture', 'stair', 'partition']);
 /** 未選択でも右クリックで選択してメニューを出せるもの */
@@ -732,11 +737,7 @@ export class Editor2D {
             }
             const ei = this._edgeAt(room, w);
             if (ei >= 0) {
-              const snapped = M.snapPoint(w, this._snapDiv());
-              room.polygon.splice(ei + 1, 0, { ...snapped, userAdded: true });
-              M.rebuildFloorWalls(this._floor(), this._plan());
-              this.store.update(() => {});
-              this.draw();
+              this._insertRoomVertex(room, ei, w);
               return;
             }
           }
@@ -1182,6 +1183,9 @@ export class Editor2D {
       return;
     }
 
+    // 元に戻す用に、フロアを書き換える前の状態を控える（確定は _commitFloorDrag）
+    if (FLOOR_DRAG_KINDS.has(d.kind) && !d.origFloor) d.origFloor = JSON.stringify(this._floor());
+
     if (d.kind === 'vertex') {
       const floor = this._floor();
       const room = floor.rooms.find((x) => x.id === d.roomId);
@@ -1473,20 +1477,30 @@ export class Editor2D {
       }
       return;
     }
-    const persistKinds = ['move-furniture', 'move-stair', 'move-stair-edge', 'move-partition', 'rotate-furniture', 'rotate-stair', 'rotate-partition', 'rotate-opening', 'move-room', 'vertex', 'move-edge', 'move-opening', 'resize-opening', 'rotate-door'];
-    if (persistKinds.includes(d.kind)) {
-      this.store.update((plan) => {
-        const floor = M.getFloor(plan, this.ui.floorId);
-        if (d.kind === 'rotate-stair') {
-          const s = (floor.stairs || []).find((x) => x.id === d.id);
-          if (s && s.rotationDeg !== d.origRotationDeg) Object.assign(s, M.snapStairCenter(s, s, this._snapDiv()));
-        }
-        if (d.kind === 'move-stair' || d.kind === 'move-stair-edge' || d.kind === 'rotate-stair') {
-          M.syncStairWallOpenings(floor, this._plan());
-        }
-      });
-      return;
+    if (FLOOR_DRAG_KINDS.has(d.kind)) this._commitFloorDrag(d);
+  }
+
+  /**
+   * フロアを直接書き換えながら進めたドラッグを確定する。
+   * store.update は呼んだ時点の状態を履歴に積むので、一度ドラッグ前に戻してから適用する
+   */
+  _commitFloorDrag(d) {
+    if (!d.origFloor) { this.draw(); return; } // 一度も動かしていない
+    const floor = this._floor();
+    if (d.kind === 'rotate-stair') {
+      const s = (floor.stairs || []).find((x) => x.id === d.id);
+      if (s && s.rotationDeg !== d.origRotationDeg) Object.assign(s, M.snapStairCenter(s, s, this._snapDiv()));
     }
+    if (d.kind === 'move-stair' || d.kind === 'move-stair-edge' || d.kind === 'rotate-stair') {
+      M.syncStairWallOpenings(floor, this._plan());
+    }
+    const result = JSON.stringify(floor);
+    // 結果が変わらないドラッグは履歴に積まない（空の「元に戻す」を作らない）
+    if (result === d.origFloor) { this.draw(); return; }
+    Object.assign(floor, JSON.parse(d.origFloor));
+    this.store.update((plan) => {
+      Object.assign(M.getFloor(plan, this.ui.floorId), JSON.parse(result));
+    });
   }
 
   _onKey(e) {
@@ -1844,11 +1858,26 @@ export class Editor2D {
 
   _deleteRoomVertex(room, index) {
     if (!this._canDeleteVertex(room, index)) return;
-    room.polygon.splice(index, 1);
-    M.rebuildFloorWalls(this._floor(), this._plan());
-    this.store.update(() => {});
+    this._editRoomPolygon(room.id, (polygon) => polygon.splice(index, 1));
     this.hoverVertex = null;
     this.draw();
+  }
+
+  _insertRoomVertex(room, edgeIndex, w) {
+    const snapped = M.snapPoint(w, this._snapDiv());
+    this._editRoomPolygon(room.id, (polygon) => polygon.splice(edgeIndex + 1, 0, { ...snapped, userAdded: true }));
+    this.draw();
+  }
+
+  /** 部屋の形を変える。元に戻せるように、書き換えは store.update の中で行う */
+  _editRoomPolygon(roomId, edit) {
+    this.store.update((plan) => {
+      const floor = M.getFloor(plan, this.ui.floorId);
+      const room = floor.rooms.find((r) => r.id === roomId);
+      if (!room) return;
+      edit(room.polygon);
+      M.rebuildFloorWalls(floor, plan);
+    });
   }
 
   _vertexHandleAt(room, sx, sy) {
