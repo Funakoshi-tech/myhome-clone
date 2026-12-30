@@ -157,6 +157,8 @@ export const OPENING_TYPES = [
   { id: 'maguchi', name: '間口',            sillMM: 0,   heightMM: 2400, widthMM: P_MM    },
   { id: 'kabe',    name: '壁',              sillMM: 0,   heightMM: 2400, widthMM: P_MM    },
   { id: 'fix1',    name: 'FIX窓（1P）',     sillMM: 800, heightMM: 1100, widthMM: P_MM    },
+  { id: 'highside', name: 'ハイサイドライト', sillMM: 1900, heightMM: 400, widthMM: P_MM * 2 },
+  { id: 'jimado',   name: '地窓',            sillMM: 0,    heightMM: 400, widthMM: P_MM * 2 },
   { id: 'hikite',  name: '片引き（1.5P）',  sillMM: 0,   heightMM: 2000, widthMM: Math.round(P_MM * 1.5) },
   { id: 'hikichigai2', name: '引違2枚（2P）', sillMM: 0, heightMM: 2000, widthMM: P_MM * 2 },
   { id: 'hikichigai3', name: '引違3枚（3P）', sillMM: 0, heightMM: 2000, widthMM: P_MM * 3 },
@@ -167,7 +169,8 @@ export const OPENING_TYPES = [
 /** ガラス面を描画する建具か */
 export function openingHasGlass(type) {
   return type === 'window' || type === 'sliding' || type === 'fix1'
-    || type === 'hikite' || type === 'hikichigai2' || type === 'hikichigai3';
+    || type === 'hikite' || type === 'hikichigai2' || type === 'hikichigai3'
+    || type === 'highside' || type === 'jimado';
 }
 
 /** 3D サッシ中央柱の本数（0=なし, 1=中央1本, 2=3等分） */

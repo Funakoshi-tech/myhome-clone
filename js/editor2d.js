@@ -4252,6 +4252,20 @@ export class Editor2D {
     this._drawOpeningPanel2D(ctx, g, this._openingPanelStyle(opening, opts));
   }
 
+  /** ハイサイドライト・地窓。ハイサイドは平面の切断面より上にあるので破線、地窓は実線 1 本で描き分ける */
+  _drawSlitWindowSymbol(ctx, wall, opening, opts = {}) {
+    const g = this._openingWallAxes(wall, opening);
+    if (!g) return;
+    const { ax, az, ux, uz, nx, nz, oStart, oEnd } = g;
+    const style = this._openingPanelStyle(opening, opts);
+    this._drawOpeningPanel2D(ctx, g, { ...style, glassLines: false });
+    this._drawWallLocalSeg(ctx, ax, az, ux, uz, nx, nz, oStart, 0, oEnd, 0, {
+      stroke: style.glassStroke || style.stroke,
+      lineWidth: 1.5,
+      dash: opening.type === 'highside' ? [6, 4] : [],
+    });
+  }
+
   /** 片引き（1.5P） */
   _drawHikiteSymbol(ctx, wall, opening, opts = {}) {
     const g = this._openingWallAxes(wall, opening);
@@ -4461,6 +4475,8 @@ export class Editor2D {
         window: () => this._drawOpeningPanel2D(ctx, g, this._openingPanelStyle(opening, { isRef: true })),
         sliding: () => this._drawOpeningPanel2D(ctx, g, this._openingPanelStyle(opening, { isRef: true })),
         fix1: () => this._drawFix1Symbol(ctx, wall, opening, { isRef: true }),
+        highside: () => this._drawSlitWindowSymbol(ctx, wall, opening, { isRef: true }),
+        jimado: () => this._drawSlitWindowSymbol(ctx, wall, opening, { isRef: true }),
         hikite: () => this._drawHikiteSymbol(ctx, wall, opening, { isRef: true }),
         hikichigai2: () => this._drawHikichigai2Symbol(ctx, wall, opening, { isRef: true }),
         hikichigai3: () => this._drawHikichigai3Symbol(ctx, wall, opening, { isRef: true }),
@@ -4511,6 +4527,8 @@ export class Editor2D {
 
     const planDrawers = {
       fix1: () => this._drawFix1Symbol(ctx, wall, opening, { isRef, isSelected }),
+      highside: () => this._drawSlitWindowSymbol(ctx, wall, opening, { isRef, isSelected }),
+      jimado: () => this._drawSlitWindowSymbol(ctx, wall, opening, { isRef, isSelected }),
       hikite: () => this._drawHikiteSymbol(ctx, wall, opening, { isRef, isSelected }),
       hikichigai2: () => this._drawHikichigai2Symbol(ctx, wall, opening, { isRef, isSelected }),
       hikichigai3: () => this._drawHikichigai3Symbol(ctx, wall, opening, { isRef, isSelected }),

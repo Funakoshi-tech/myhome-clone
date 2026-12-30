@@ -1163,7 +1163,7 @@ export class Viewer3D {
       const oEndMM   = Math.min(lenMM, op.offsetMM + op.widthMM / 2);
       const isMaguchi = op.type === 'maguchi';
       const wallHMM = wall.heightMM || 2400;
-      const oSillMM  = isMaguchi ? 0 : (op.sillMM || 0);
+      const oSillMM  = isMaguchi ? 0 : Math.min(op.sillMM || 0, wallHMM); // 低い壁（手すり壁）では壁の高さまで
       const oHgtMM   = isMaguchi
         ? wallHMM
         : Math.min(this._openingDefaultHeightMM(op, wall), Math.max(0, wallHMM - oSillMM));
@@ -1190,7 +1190,7 @@ export class Viewer3D {
         }
 
         // 窓枠・ガラス（日射オクルーダーでは開口を塞がないよう省略）
-        if (!forOccluder) {
+        if (!forOccluder && oHgtMM > 0) {
           const frameMat = this._getFrameMat();
           const FT = T * 1.05;
           const FW = 0.030;
