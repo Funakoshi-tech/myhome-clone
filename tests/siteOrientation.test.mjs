@@ -66,3 +66,16 @@ test('azimuthLabel', () => {
   assert.equal(O.azimuthLabel(349.9 + 19.7), '北は上から右へ 9.6°');
   assert.equal(O.azimuthLabel(359.99), '真上が北');
 });
+
+test('translateSite: 敷地と下絵を同じだけ動かし、方位は変えない', () => {
+  const site = {
+    azimuth: 30,
+    boundary: [{ x: 0, z: 0 }, { x: 1000, z: 0 }, { x: 0, z: 1000 }],
+    backgroundImage: { scaleMMperPx: 10, offsetX: -500, offsetZ: 200 },
+  };
+  O.translateSite(site, 100, -40);
+  assert.deepStrictEqual(site.boundary, [{ x: 100, z: -40 }, { x: 1100, z: -40 }, { x: 100, z: 960 }]);
+  assert.strictEqual(site.backgroundImage.offsetX, -400);
+  assert.strictEqual(site.backgroundImage.offsetZ, 160);
+  assert.strictEqual(site.azimuth, 30);
+});

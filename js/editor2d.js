@@ -1177,7 +1177,7 @@ export class Editor2D {
     if (!d && this.ui.tool === 'site') { this._siteToolMove(e, w); return; }
     if (!d) { this._updateHover(sx, sy); return; }
 
-    if (d.kind === 'site-vertex' || d.kind === 'site-edge') {
+    if (d.kind === 'site-vertex' || d.kind === 'site-edge' || d.kind === 'site-move') {
       this._siteDragMove(d, w, e);
       return;
     }
@@ -1459,7 +1459,7 @@ export class Editor2D {
       return;
     }
 
-    if (d.kind === 'site-vertex' || d.kind === 'site-edge') {
+    if (d.kind === 'site-vertex' || d.kind === 'site-edge' || d.kind === 'site-move') {
       this._commitSiteDrag(d);
       return;
     }
@@ -1930,6 +1930,7 @@ export class Editor2D {
     } else if (this.ui.tool === 'select' && this.ui.selection?.kind === 'site' && this._hasSite()) {
       nextWallKey = null;
       if (this._siteVertexAt(sx, sy) >= 0) this.canvas.style.cursor = 'grab';
+      else if (this._siteMoveHandleHit(sx, sy)) this.canvas.style.cursor = 'move';
       else if (this._siteEdgeAt(this.screenToWorld(sx, sy)) >= 0) this.canvas.style.cursor = 'move';
       else this.canvas.style.cursor = '';
     } else if (this.ui.tool === 'select' && this.ui.selection?.kind === 'partition') {
@@ -2541,13 +2542,35 @@ export class Editor2D {
     return -1;
   }
 
-  /** 頂点・辺の上ならドラッグを開始して true を返す */
+  /** 敷地全体の移動ハンドル位置（外接矩形の中心、画面座標） */
+  _siteMoveHandle() {
+    const b = this._siteBoundary();
+    const xs = b.map((p) => p.x);
+    const zs = b.map((p) => p.z);
+    return this.worldToScreen((Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...zs) + Math.max(...zs)) / 2);
+  }
+
+  _siteMoveHandleHit(sx, sy) {
+    const h = this._siteMoveHandle();
+    return Math.hypot(h.x - sx, h.y - sy) <= 14;
+  }
+
+  /** 頂点・移動ハンドル・辺の上ならドラッグを開始して true を返す */
   _siteStartDrag(sx, sy, w) {
     const b = this._siteBoundary();
     if (!SITE.isValidSite(b)) return false;
     const vi = this._siteVertexAt(sx, sy);
     if (vi >= 0) {
       this.drag = { kind: 'site-vertex', index: vi, orig: SITE.cloneBoundary(b) };
+      return true;
+    }
+    // 移動ハンドルは選択中だけ表示されるので、選択中だけ反応する
+    if (this.ui.selection?.kind === 'site' && this._siteMoveHandleHit(sx, sy)) {
+      const bg = this._plan().site.backgroundImage;
+      this.drag = {
+        kind: 'site-move', startW: w, orig: SITE.cloneBoundary(b),
+        origBg: bg ? { offsetX: bg.offsetX, offsetZ: bg.offsetZ } : null,
+      };
       return true;
     }
     const ei = this._siteEdgeAt(w);
@@ -2561,6 +2584,18 @@ export class Editor2D {
   }
 
   _siteDragMove(d, w, e) {
+    if (d.kind === 'site-move') {
+      const u = SITE.SITE_SNAP_MM;
+      const site = this._plan().site;
+      // 毎回ドラッグ前の状態から動かし直す（誤差を積まない）
+      site.boundary = SITE.cloneBoundary(d.orig);
+      if (d.origBg) Object.assign(site.backgroundImage, d.origBg);
+      d.dx = Math.round((w.x - d.startW.x) / u) * u;
+      d.dz = Math.round((w.z - d.startW.z) / u) * u;
+      ORI.translateSite(site, d.dx, d.dz);
+      this.draw();
+      return;
+    }
     const n = d.orig.length;
     let next;
     if (d.kind === 'site-vertex') {
@@ -2581,6 +2616,13 @@ export class Editor2D {
 
   _commitSiteDrag(d) {
     const site = this._plan().site;
+    if (d.kind === 'site-move') {
+      site.boundary = d.orig;
+      if (d.origBg) Object.assign(site.backgroundImage, d.origBg);
+      if (d.dx || d.dz) this.store.update((plan) => { ORI.translateSite(plan.site, d.dx, d.dz); });
+      else this.draw();
+      return;
+    }
     const finalB = site.boundary;
     // 履歴には「ドラッグ前」を残したいので、一度戻してから store.update で確定する
     site.boundary = d.orig;
@@ -3183,11 +3225,35 @@ export class Editor2D {
     this._drawSiteText(ctx, label, top.x, top.y - 34, { color: labelColor, font: '700 12px system-ui, sans-serif' });
   }
 
-  /** 選択中の敷地：頂点ハンドルと内角 */
+  /** 敷地全体の移動ハンドル（丸＋十字矢印） */
+  _drawSiteMoveHandle(ctx) {
+    const { x, y } = this._siteMoveHandle();
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(x, y, 12, 0, Math.PI * 2);
+    ctx.fillStyle = '#2c7be5';
+    ctx.fill();
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(x - 7, y); ctx.lineTo(x + 7, y);
+    ctx.moveTo(x, y - 7); ctx.lineTo(x, y + 7);
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const tx = x + dx * 7, ty = y + dy * 7;
+      ctx.moveTo(tx - dx * 3 - dy * 3, ty - dy * 3 - dx * 3);
+      ctx.lineTo(tx, ty);
+      ctx.lineTo(tx - dx * 3 + dy * 3, ty - dy * 3 + dx * 3);
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  /** 選択中の敷地：移動ハンドル・頂点ハンドル・内角 */
   _drawSiteHandles(ctx) {
     if (this.ui.tool !== 'select' || this.ui.selection?.kind !== 'site') return;
     const b = this._siteBoundary();
     if (!SITE.isValidSite(b)) return;
+    this._drawSiteMoveHandle(ctx);
     const n = b.length;
     for (let i = 0; i < n; i++) {
       const s = this.worldToScreen(b[i].x, b[i].z);

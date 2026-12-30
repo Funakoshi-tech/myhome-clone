@@ -78,3 +78,19 @@ export function azimuthLabel(azimuth) {
   if (a === 0) return '真上が北';
   return a <= 180 ? `北は上から右へ ${a}°` : `北は上から左へ ${Math.round((360 - a) * 10) / 10}°`;
 }
+
+/**
+ * 敷地境界と下絵を (dx, dz) mm だけ平行移動する（site を直接書き換える）。形・寸法・方位は変わらない。
+ * 実寸未設定の下絵は画面に合わせた仮表示なので動かさない。
+ */
+export function translateSite(site, dx, dz) {
+  if (!site || (!dx && !dz)) return;
+  if (Array.isArray(site.boundary)) {
+    site.boundary = site.boundary.map((p) => ({ x: p.x + dx, z: p.z + dz }));
+  }
+  const bg = site.backgroundImage;
+  if (bg && bg.scaleMMperPx > 0) {
+    bg.offsetX = (bg.offsetX ?? 0) + dx;
+    bg.offsetZ = (bg.offsetZ ?? 0) + dz;
+  }
+}
