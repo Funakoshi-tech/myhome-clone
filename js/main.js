@@ -1158,9 +1158,13 @@ function buildPropsContent() {
     body.appendChild(field('奥行 (mm)', inputNumberLive(f.dMM, (v) => {
       updateFurnitureDimension('dMM', v);
     }, { min: 200 })));
-    body.appendChild(field('高さ (mm)', inputNumberLive(f.hMM, (v) => {
-      updateFurnitureDimension('hMM', v);
-    })));
+    if (cat.fullHeight) {
+      body.appendChild(readonlyRow('高さ', '床〜天井（天井高に追従）'));
+    } else {
+      body.appendChild(field('高さ (mm)', inputNumberLive(f.hMM, (v) => {
+        updateFurnitureDimension('hMM', v);
+      })));
+    }
 
     if (isWallMountedFurniture(f)) {
       const mountY = f.y ?? cat?.yMM ?? 0;

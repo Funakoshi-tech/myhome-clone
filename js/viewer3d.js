@@ -798,7 +798,8 @@ export class Viewer3D {
     }
 
     if (isOcc) {
-      for (const f of floor.furniture) {
+      for (const item of floor.furniture) {
+        const f = this._withFullHeight(item, floor);
         const geo = new THREE.BoxGeometry((f.wMM || 500) * MM, (f.hMM || 500) * MM, (f.dMM || 500) * MM);
         const mesh = new THREE.Mesh(geo, OCCLUDER_MAT);
         mesh.position.set(f.x * MM, (f.y || 0) * MM + (f.hMM || 500) * MM / 2, f.z * MM);
@@ -808,7 +809,7 @@ export class Viewer3D {
       }
     } else {
       for (const f of floor.furniture) {
-        const mesh = this._buildFurniture(f);
+        const mesh = this._buildFurniture(this._withFullHeight(f, floor));
         if (mesh) fg.add(mesh);
       }
     }
@@ -1284,6 +1285,11 @@ export class Viewer3D {
       });
     }
     return this._materials.glass;
+  }
+
+  /** 柱など床〜天井の家具は、高さをその階の天井高にする（天井高を変えても追従する） */
+  _withFullHeight(f, floor) {
+    return getFurniture(f.catalogId)?.fullHeight ? { ...f, hMM: floor.ceilingHeightMM || 2400 } : f;
   }
 
   _buildFurnitureBox(f) {

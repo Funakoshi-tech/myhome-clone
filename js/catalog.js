@@ -40,6 +40,8 @@ const KENNEY_CARS_GLB = 'assets/kenney-cars/models_glb';
 
 export const FURNITURE = [
   { id: 'kitchen', name: 'キッチン', wMM: 2580, dMM: 970, hMM: 850, color: '#4aa0a0', model3d: `${KENNEY_GLB}/kitchenBar.glb` },
+  // 柱。fullHeight は 3D で常に床〜天井（その階の天井高）になる。0.5P 角
+  { id: 'column', name: '柱（455角）', wMM: P_MM / 2, dMM: P_MM / 2, hMM: 2400, color: '#8a8f98', fullHeight: true },
   { id: 'uppercabinet', name: '上吊り棚', wMM: P_MM, dMM: 350, hMM: 720, yMM: 1400, color: '#4aa0a0', wallMounted: true, model3d: `${KENNEY_GLB}/kitchenCabinetUpper.glb` },
   { id: 'cupboard', name: 'カップボード', wMM: 1800, dMM: 450, hMM: 900, color: '#4aa0a0', model3d: `${KENNEY_GLB}/kitchenCabinetUpperDouble.glb` },
   { id: 'table', name: 'ダイニングテーブル', wMM: 1600, dMM: 850, hMM: 700, color: '#b9770e', model3d: `${KENNEY_GLB}/table.glb` },
