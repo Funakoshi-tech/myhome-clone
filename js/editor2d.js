@@ -1513,7 +1513,7 @@ export class Editor2D {
     } else if (e.key === 'r' || e.key === 'R') {
       if (sel.kind === 'furniture') this.rotateSelectedFurniture(90);
       else if (sel.kind === 'stair') this.rotateSelectedStair(90);
-      else if (sel.kind === 'partition') this.rotateSelectedPartition(90);
+      else if (sel.kind === 'partition') this.rotateSelectedPartition(45);
     }
   }
 
@@ -4814,7 +4814,8 @@ export class Editor2D {
     const dx = w.x - centerW.x;
     const dz = w.z - centerW.z;
     const rad = Math.atan2(dx, -dz);
-    return ((rad * 180 / Math.PI % 360) + 360) % 360;
+    const deg = Math.round(rad * 180 / Math.PI / 45) * 45; // 45° 刻み
+    return ((deg % 360) + 360) % 360;
   }
 
   _partitionRotateLayout(p, handleOverrideW = null) {

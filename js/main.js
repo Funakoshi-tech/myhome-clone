@@ -1394,11 +1394,11 @@ function buildPropsContent() {
     const rotWrap = document.createElement('div');
     rotWrap.className = 'btn-row';
     const rl = document.createElement('button');
-    rl.className = 'btn'; rl.textContent = '⟲ -90°';
-    rl.addEventListener('click', () => editor.rotateSelectedPartition(-90));
+    rl.className = 'btn'; rl.textContent = '⟲ -45°';
+    rl.addEventListener('click', () => editor.rotateSelectedPartition(-45));
     const rr = document.createElement('button');
-    rr.className = 'btn'; rr.textContent = '+90° ⟳';
-    rr.addEventListener('click', () => editor.rotateSelectedPartition(90));
+    rr.className = 'btn'; rr.textContent = '+45° ⟳';
+    rr.addEventListener('click', () => editor.rotateSelectedPartition(45));
     rotWrap.append(rl, rr);
     body.appendChild(field(`向き（${p.rotationDeg || 0}°）`, rotWrap));
 
@@ -1714,7 +1714,7 @@ function updateHint() {
     return;
   }
   const map = {
-    select: '選択：Shift+クリックか、部屋を丸ごと囲む範囲ドラッグで部屋・家具などを複数選択し、ドラッグでまとめて移動。壁クリックで壁選択（Shift+クリックで複数 / ドラッグで範囲選択）。Delete で削除。部屋：辺ドラッグでサイズ変更、辺右クリック→頂点追加、橙頂点右クリック→削除。Shift+壁クリックで部屋選択中も壁選択可。階段・ドアは緑丸で90°回転。追加壁は緑丸で自由回転 / ドラッグで移動 / R で90°回転。敷地は枠線をクリックで選択（頂点ドラッグ・右クリックで頂点の追加/削除）',
+    select: '選択：Shift+クリックか、部屋を丸ごと囲む範囲ドラッグで部屋・家具などを複数選択し、ドラッグでまとめて移動。壁クリックで壁選択（Shift+クリックで複数 / ドラッグで範囲選択）。Delete で削除。部屋：辺ドラッグでサイズ変更、辺右クリック→頂点追加、橙頂点右クリック→削除。Shift+壁クリックで部屋選択中も壁選択可。階段・ドアは緑丸で90°回転。追加壁は緑丸で45°刻みの回転 / ドラッグで移動 / R で45°回転。敷地は枠線をクリックで選択（頂点ドラッグ・右クリックで頂点の追加/削除）',
     site: '敷地作図：下絵に沿って頂点を順にクリック → Enter または始点クリック（ダブルクリックでも可）で確定。Shift で 45° 刻み・右クリック/Backspace で直前の点を取り消し・Esc で中止。確定後は右のプロパティで辺の長さを数値で修正できます',
     room: 'ドラッグで部屋を矩形作成（スナップ適用）。完了後は自動で選択モードへ',
     furniture: 'クリックで家具を配置。完了後は自動で選択モードへ',
