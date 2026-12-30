@@ -994,6 +994,11 @@ export class Editor2D {
           };
           return;
         }
+        const end = this._partitionEndHandleAt(p, sx, sy);
+        if (end) {
+          this._startPartitionResize(p, end, w);
+          return;
+        }
         if (this._partitionHitDist(sx, sy, p) <= 16 && this._openingAt(sx, sy)?.wallId !== p.id) {
           this.drag = {
             kind: 'move-partition', id: p.id, startW: w, ox: p.x, oz: p.z,
@@ -1308,6 +1313,16 @@ export class Editor2D {
       }
       return;
     }
+    if (d.kind === 'resize-partition') {
+      const floor = this._floor();
+      const p = this._restorePartitionResize(floor, d);
+      if (p) {
+        const raw = (w.x - d.fixed.x) * d.ux + (w.z - d.fixed.z) * d.uz - d.grab;
+        M.resizePartitionEnd(floor, p, d.end, M.snap(raw, this._snapDiv()));
+        this.draw();
+      }
+      return;
+    }
     if (d.kind === 'move-stair') {
       const s = (this._floor().stairs || []).find((x) => x.id === d.id);
       if (s) {
@@ -1458,6 +1473,23 @@ export class Editor2D {
           this.ui.selection = { kind: 'wall', edgeKeys: keys };
         }
         this.onUI();
+      }
+      this.draw();
+      return;
+    }
+
+    if (d.kind === 'resize-partition') {
+      const floor = this._floor();
+      const cur = (floor.partitions || []).find((x) => x.id === d.id);
+      const len = cur?.lengthMM;
+      // 履歴に「ドラッグ前」を残すため、一度戻してから update で確定する
+      this._restorePartitionResize(floor, d);
+      if (len && len !== d.orig.lengthMM) {
+        this.store.update((plan) => {
+          const fl = M.getFloor(plan, this.ui.floorId);
+          const p = fl.partitions.find((x) => x.id === d.id);
+          if (p) M.resizePartitionEnd(fl, p, d.end, len);
+        });
       }
       this.draw();
       return;
@@ -1816,6 +1848,7 @@ export class Editor2D {
       const p = (floor.partitions || []).find((x) => x.id === sel.id);
       if (!p) return false;
       if (this._partitionRotateHandleHit(p, sx, sy)) return true;
+      if (this._partitionEndHandleAt(p, sx, sy)) return true;
       return this._partitionHitDist(sx, sy, p) <= 16;
     }
     if (sel.kind === 'opening') {
@@ -1968,6 +2001,8 @@ export class Editor2D {
       if (p) {
         if (this._partitionRotateHandleHit(p, sx, sy)) {
           this.canvas.style.cursor = 'grab';
+        } else if (this._partitionEndHandleAt(p, sx, sy)) {
+          this.canvas.style.cursor = this._partitionResizeCursor(p);
         } else {
           this.canvas.style.cursor = '';
         }
@@ -3994,6 +4029,15 @@ export class Editor2D {
         ? this.drag.tempHandleW : null;
       const g = this._partitionRotateLayout(p, handleOverride);
       if (g) this._drawGreenRotateHandle(ctx, g.centerW, g.handleW);
+      ctx.save();
+      ctx.fillStyle = '#ffffff';
+      ctx.strokeStyle = '#2c7be5';
+      ctx.lineWidth = 2;
+      for (const h of this._partitionEndHandles(p)) {
+        ctx.fillRect(h.x - 5, h.y - 5, 10, 10);
+        ctx.strokeRect(h.x - 5, h.y - 5, 10, 10);
+      }
+      ctx.restore();
     }
   }
 
@@ -4930,6 +4974,55 @@ export class Editor2D {
     if (!g) return false;
     const hs = this.worldToScreen(g.handleW.x, g.handleW.z);
     return Math.hypot(sx - hs.x, sy - hs.y) <= ROTATE_HANDLE_HIT_PX;
+  }
+
+  /** 長さ伸縮ハンドル（画面座標）。短い壁でも本体をドラッグで移動できるよう、端の少し外側に置く */
+  _partitionEndHandles(p) {
+    const { start, end } = M.partitionEndpoints(p);
+    const sa = this.worldToScreen(start.x, start.z);
+    const sb = this.worldToScreen(end.x, end.z);
+    const len = Math.hypot(sb.x - sa.x, sb.y - sa.y) || 1;
+    const ox = ((sb.x - sa.x) / len) * 9, oy = ((sb.y - sa.y) / len) * 9;
+    return [
+      { end: 'start', x: sa.x - ox, y: sa.y - oy },
+      { end: 'end', x: sb.x + ox, y: sb.y + oy },
+    ];
+  }
+
+  _partitionEndHandleAt(p, sx, sy) {
+    return this._partitionEndHandles(p).find((h) => Math.hypot(sx - h.x, sy - h.y) <= 10)?.end || null;
+  }
+
+  _partitionResizeCursor(p) {
+    const a = (((p.rotationDeg || 0) % 180) + 180) % 180;
+    return ['ew-resize', 'nwse-resize', 'ns-resize', 'nesw-resize'][Math.round(a / 45) % 4];
+  }
+
+  _startPartitionResize(p, end, w) {
+    const rad = (p.rotationDeg || 0) * Math.PI / 180;
+    const sign = end === 'end' ? 1 : -1;
+    const ux = Math.cos(rad) * sign, uz = Math.sin(rad) * sign;
+    const half = p.lengthMM / 2;
+    const fixed = { x: p.x - ux * half, z: p.z - uz * half };
+    this.drag = {
+      kind: 'resize-partition', id: p.id, end, fixed, ux, uz,
+      // 掴んだ位置と端のずれ（掴んだ瞬間に長さが飛ばないように引く）
+      grab: (w.x - fixed.x) * ux + (w.z - fixed.z) * uz - p.lengthMM,
+      orig: { x: p.x, z: p.z, lengthMM: p.lengthMM },
+      origOffsets: M.openingsForPartition(this._floor(), p.id).map((op) => [op.id, op.offsetMM]),
+    };
+  }
+
+  /** ドラッグ前の長さ・位置・建具位置に戻す */
+  _restorePartitionResize(floor, d) {
+    const p = (floor.partitions || []).find((x) => x.id === d.id);
+    if (!p) return null;
+    Object.assign(p, d.orig);
+    for (const [id, offsetMM] of d.origOffsets) {
+      const op = floor.openings.find((o) => o.id === id);
+      if (op) op.offsetMM = offsetMM;
+    }
+    return p;
   }
 
   _partitionAtRotateHandle(sx, sy) {

@@ -629,6 +629,27 @@ export function setPartitionLength(floor, p, lengthMM) {
   fitPartitionOpenings(floor);
 }
 
+/**
+ * 追加壁の片端（end = 'start' | 'end'）を動かして長さを変える。反対側の端は固定し、建具はその場に残す。
+ * 建具がはみ出る長さや 0.5P 未満には縮めない。
+ */
+export function resizePartitionEnd(floor, p, end, lengthMM) {
+  const ops = openingsForPartition(floor, p.id);
+  // 固定する端から見て、いちばん遠い建具の端まで
+  const occupied = ops.map((op) => (end === 'end'
+    ? op.offsetMM + op.widthMM / 2
+    : p.lengthMM - (op.offsetMM - op.widthMM / 2)));
+  const len = Math.max(P_MM / 2, lengthMM, ...occupied);
+  const delta = len - p.lengthMM;
+  if (!delta) return;
+  const rad = (p.rotationDeg || 0) * Math.PI / 180;
+  const shift = (end === 'end' ? delta : -delta) / 2;
+  p.x += Math.cos(rad) * shift;
+  p.z += Math.sin(rad) * shift;
+  p.lengthMM = len;
+  if (end === 'start') for (const op of ops) op.offsetMM += delta;
+}
+
 /** 部屋の壁と追加壁 */
 export function allWalls(floor) {
   return [...(floor.walls || []), ...(floor.partitions || []).map((p) => partitionWall(floor, p))];

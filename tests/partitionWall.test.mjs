@@ -75,3 +75,21 @@ test('2 部屋の外壁にまたがる追加壁は外壁扱い', () => {
   floor.partitions[0].x = 910;
   assert.equal(M.isPartitionOnExterior(M.partitionWall(floor, floor.partitions[0]), floor, plan), true);
 });
+
+test('追加壁の端を伸縮しても、反対側の端と建具の位置は変わらない', () => {
+  const { floor } = setup(); // 長さ 1820（x: 90〜1910）、建具は中央
+  const p = floor.partitions[0];
+  const doorX = () => M.partitionEndpoints(p).start.x + floor.openings[0].offsetMM;
+  M.resizePartitionEnd(floor, p, 'end', 2730);
+  assert.equal(M.partitionEndpoints(p).start.x, 90);
+  assert.equal(M.partitionEndpoints(p).end.x, 2820);
+  assert.equal(doorX(), 1000);
+  M.resizePartitionEnd(floor, p, 'start', 3640);
+  assert.equal(M.partitionEndpoints(p).end.x, 2820);
+  assert.equal(doorX(), 1000);
+  // 建具がはみ出る長さには縮まない
+  M.resizePartitionEnd(floor, p, 'start', 0);
+  assert.equal(M.partitionEndpoints(p).start.x, 600);
+  assert.equal(floor.openings[0].widthMM, 800);
+  assert.equal(doorX(), 1000);
+});
