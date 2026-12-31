@@ -10,6 +10,7 @@ import { vehicleBodyColor } from './vehicleTint.js';
 import { drawBicycle2d } from './bicycleDraw2d.js';
 import { drawTrike2d } from './trikeDraw2d.js';
 import { drawPlant2d } from './plantDraw2d.js';
+import { drawChest2d } from './chestDraw2d.js';
 import { drawPool2d } from './poolDraw2d.js';
 import {
   ptSegDistScreen, pointInPolygonScreen, segIntersectsRect,
@@ -4684,6 +4685,8 @@ export class Editor2D {
       drawBicycle2d(ctx, sc, f, hw, hd);
     } else if (cat?.procedural?.startsWith('trike:')) {
       drawTrike2d(ctx, cat.procedural.slice(6), sc, f, hw, hd);
+    } else if (cat?.procedural === 'chest') {
+      drawChest2d(ctx, sc, f, hw, hd);
     } else if (cat?.procedural === 'pool') {
       drawPool2d(ctx, sc, f, hw, hd);
     } else if (cat?.procedural?.startsWith('plant:')) {
