@@ -799,6 +799,7 @@ body.plan-list-mode { overflow: auto; }
   pointer-events: none;
   max-width: 70%;
 }
+#hint.off { display: none; }
 
 /* ステージ右上フローティング（フロア情報など） */
 .stage-float-panel {

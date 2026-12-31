@@ -36,6 +36,7 @@ const ui = {
   showFurnitureNames: true, // 2D: 家具の名前を出すか
   roomLabelsOnTop: false, // 2D: 部屋名・畳数を家具より手前に描くか
   showLowerFloorRef: true,
+  showGuide: true,       // 図面の操作説明（左下）と高さ制限の凡例（左上）を出すか
   furnitureWallMagnet: true,
   view3dAllFloors: false, // 3D: true=全階積み上げ表示, false=選択階のみ
   interiorMode: false,    // 3D: 内観（一人称）モード
@@ -1694,6 +1695,8 @@ function isEditorTypingTarget(e) {
 
 function updateHint() {
   const hint = $('#hint');
+  // 「説明」を外していても、下絵の点を指定している間は手順を出す
+  hint.classList.toggle('off', !ui.showGuide && !ui.bgCalib && !ui.bgPick);
   if (ui.view === '3d') {
     hint.textContent = ui.interiorMode
       ? '内観: 左ドラッグで視点 · W S・↑↓で前後 · A Dで横歩き · ← →で向きを変える · 右上間取りクリックでワープ · 左下で階切替'
@@ -1923,6 +1926,7 @@ function wireEvents() {
     ['#room-daylight-toggle', 'showRoomDaylight'],
     ['#furniture-name-toggle', 'showFurnitureNames'],
     ['#room-label-front-toggle', 'roomLabelsOnTop'],
+    ['#guide-toggle', 'showGuide'],
   ];
   try {
     const saved = JSON.parse(localStorage.getItem(LABEL_PREFS_KEY) || '{}');
@@ -1936,6 +1940,7 @@ function wireEvents() {
       try {
         localStorage.setItem(LABEL_PREFS_KEY, JSON.stringify(Object.fromEntries(labelToggles.map(([, k]) => [k, ui[k]]))));
       } catch { /* 保存できなくても表示は切り替える */ }
+      updateHint();
       editor.draw();
     });
   }

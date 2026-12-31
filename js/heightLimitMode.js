@@ -475,7 +475,7 @@ export class HeightLimitController {
       if (atR) put(label('赤', road.red), atR, RED_LINE);
       if (atY) put(label('黄', road.yellow), atY, YELLOW_LINE);
     }
-    this._drawLegend(ctx, current, geo, dc, road);
+    if (this.ui.showGuide !== false) this._drawLegend(ctx, current, geo, dc, road);
     ctx.restore();
   }
 
