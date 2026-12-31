@@ -69,6 +69,8 @@ export const FURNITURE = [
   { id: 'plantPot', name: '鉢植え', wMM: 450, dMM: 450, hMM: 1000, color: '#5a8f3c', category: 'planting', model3d: `${KENNEY_GLB}/pottedPlant.glb` },
   { id: 'plantFlowerbed', name: '花壇', wMM: 1800, dMM: 600, hMM: 300, color: '#4f8a3a', category: 'planting', procedural: 'plant:flowerbed' },
   { id: 'plantLawn', name: '芝生', wMM: 2000, dMM: 2000, hMM: 20, color: '#7cb342', category: 'planting', procedural: 'plant:lawn' },
+  // 庭に置くもの（左パネルの「外構」に並ぶ）。2D は poolDraw2d.js、3D は poolModel3d.js で描く。色は縁のチューブの色
+  { id: 'vinylPool', name: 'ビニールプール', wMM: 2970, dMM: 1930, hMM: 500, color: '#2f7fd0', category: 'yard', procedural: 'pool' },
   // その他
   { id: 'beddouble', name: 'ダブルベッド', wMM: 1400, dMM: 2000, hMM: 450, color: '#1a5276', model3d: `${KENNEY_GLB}/bedDouble.glb` },
   { id: 'sofa', name: 'ソファ', wMM: 1800, dMM: 800, hMM: 700, color: '#c0392b', model3d: `${KENNEY_GLB}/loungeSofa.glb` },
@@ -87,10 +89,10 @@ export function getFurniture(id) {
   return FURNITURE.find((f) => f.id === id) || FURNITURE[0];
 }
 
-/** 90° 刻みではなく好きな角度に回せる家具か（車・自転車・植栽） */
+/** 90° 刻みではなく好きな角度に回せる家具か（車・自転車・植栽・プール） */
 export function isFreeRotateFurniture(item) {
   const cat = typeof item === 'string' ? getFurniture(item) : getFurniture(item?.catalogId);
-  return cat?.kind === 'vehicle' || cat?.category === 'planting';
+  return cat?.kind === 'vehicle' || cat?.category === 'planting' || cat?.category === 'yard';
 }
 
 /** 壁吊り家具（上吊り棚など）か */

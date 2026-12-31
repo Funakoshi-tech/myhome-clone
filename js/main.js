@@ -411,7 +411,8 @@ function buildRoomChips() {
 }
 
 function buildFurnitureChips() {
-  fillFurnitureChips($('#furniture-types'), FURNITURE.filter((f) => f.category !== 'planting'));
+  fillFurnitureChips($('#furniture-types'), FURNITURE.filter((f) => !f.category));
+  fillFurnitureChips($('#yard-types'), FURNITURE.filter((f) => f.category === 'yard'));
   fillFurnitureChips($('#planting-types'), FURNITURE.filter((f) => f.category === 'planting'));
 }
 
@@ -441,7 +442,7 @@ function markChips() {
     b.classList.toggle('active', b.dataset.id === ui.openingId));
   document.querySelectorAll('#plumbing-types .chip').forEach((b) =>
     b.classList.toggle('active', b.dataset.id === ui.plumbingId));
-  document.querySelectorAll('#furniture-types .chip, #planting-types .chip').forEach((b) =>
+  document.querySelectorAll('#furniture-types .chip, #planting-types .chip, #yard-types .chip').forEach((b) =>
     b.classList.toggle('active', b.dataset.id === ui.furnitureId));
   document.querySelectorAll('#exterior-types .chip').forEach((b) =>
     b.classList.toggle('active', b.dataset.id === ui.exteriorId));
@@ -1186,7 +1187,7 @@ function buildPropsContent() {
     rotWrap.append(rl, rr);
     body.appendChild(field(`向き（${f.rotationDeg || 0}°）`, rotWrap));
     if (isFreeRotateFurniture(f)) {
-      // 車・自転車・植栽は好きな角度に置ける（緑の回転ハンドルのドラッグでも 1° 単位で回る）
+      // 車・自転車・植栽・プールは好きな角度に置ける（緑の回転ハンドルのドラッグでも 1° 単位で回る）
       const fine = document.createElement('div');
       fine.className = 'btn-row';
       const fl = document.createElement('button');
