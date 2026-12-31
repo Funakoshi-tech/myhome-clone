@@ -79,6 +79,7 @@ export const FURNITURE = [
   { id: 'lowtable', name: 'ローテーブル', wMM: 1000, dMM: 500, hMM: 380, color: '#8e6310', model3d: `${KENNEY_GLB}/tableCoffee.glb` },
   { id: 'shelf', name: '本棚', wMM: 900, dMM: 300, hMM: 1800, color: '#6e2c00', model3d: `${KENNEY_GLB}/bookcaseClosedDoors.glb` },
   { id: 'fridge', name: '冷蔵庫', wMM: 750, dMM: 750, hMM: 1800, color: '#566573', model3d: `${KENNEY_GLB}/kitchenFridge.glb` },
+  { id: 'freezer', name: 'セカンド冷凍庫', wMM: 360, dMM: 600, hMM: 1000, color: '#7f8c9a', model3d: `${KENNEY_GLB}/kitchenFridge.glb` },
   { id: 'tvboard', name: 'TVボード', wMM: 1500, dMM: 400, hMM: 450, color: '#515a5a', model3d: `${KENNEY_GLB}/cabinetTelevision.glb` },
   { id: 'dining', name: 'ダイニングセット', wMM: 1500, dMM: 900, hMM: 720, color: '#9a7d0a', model3d: `${KENNEY_GLB}/tableCross.glb` },
   // 住設（3D モデル付き）
