@@ -12,6 +12,7 @@ import { drawTrike2d } from './trikeDraw2d.js';
 import { drawPlant2d } from './plantDraw2d.js';
 import { drawChest2d } from './chestDraw2d.js';
 import { drawVacuum2d } from './vacuumDraw2d.js';
+import { drawPiano2d } from './pianoDraw2d.js';
 import { drawPool2d } from './poolDraw2d.js';
 import {
   ptSegDistScreen, pointInPolygonScreen, segIntersectsRect,
@@ -4706,6 +4707,8 @@ export class Editor2D {
       drawChest2d(ctx, sc, f, hw, hd);
     } else if (cat?.procedural === 'vacuum') {
       drawVacuum2d(ctx, sc, f, hw, hd);
+    } else if (cat?.procedural === 'piano') {
+      drawPiano2d(ctx, sc, f, hw, hd);
     } else if (cat?.procedural === 'pool') {
       drawPool2d(ctx, sc, f, hw, hd);
     } else if (cat?.procedural?.startsWith('plant:')) {
