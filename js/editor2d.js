@@ -1069,7 +1069,8 @@ export class Editor2D {
       this.draw();
       return;
     }
-    this.ui.selection = hit;
+    // Shift+何もない所 → 今の選択を残したまま、範囲選択で足す
+    if (hit || !e.shiftKey) this.ui.selection = hit;
     this._clearHover();
     this.onUI();
     if (hit) {
@@ -1400,25 +1401,7 @@ export class Editor2D {
     }
 
     if (d.kind === 'marquee') {
-      const inside = this._groupItemsInMarquee(d.sx, d.sy, d.ex, d.ey);
-      const keys = this._wallsInMarquee(d.sx, d.sy, d.ex, d.ey);
-      // 部屋を丸ごと囲んだら複数選択。部屋を囲まず壁に触れただけなら、これまでどおり壁の選択
-      if (inside.some((it) => it.kind === 'room') || (inside.length && !keys.length)) {
-        this._setGroupSelection(d.additive ? [...this._groupItemsOfSelection(), ...inside] : inside);
-        this.onUI();
-        this.draw();
-        return;
-      }
-      if (keys.length) {
-        if (d.additive && this.ui.selection?.kind === 'wall') {
-          const merged = new Set(this.ui.selection.edgeKeys);
-          for (const k of keys) merged.add(k);
-          this.ui.selection = { kind: 'wall', edgeKeys: [...merged] };
-        } else {
-          this.ui.selection = { kind: 'wall', edgeKeys: keys };
-        }
-        this.onUI();
-      }
+      this._selectByMarquee(d);
       this.draw();
       return;
     }
@@ -1455,6 +1438,29 @@ export class Editor2D {
       return;
     }
     if (FLOOR_DRAG_KINDS.has(d.kind)) this._commitFloorDrag(d);
+  }
+
+  /**
+   * 範囲ドラッグの枠で選ぶ。部屋などの複数選択と壁の選択は混ぜられないので、
+   * Shift（additive）のときは今の選択と同じ仲間だけを足し、足すものがなければ今の選択を残す
+   */
+  _selectByMarquee(d) {
+    const inside = this._groupItemsInMarquee(d.sx, d.sy, d.ex, d.ey);
+    const keys = this._wallsInMarquee(d.sx, d.sy, d.ex, d.ey);
+    const baseItems = d.additive ? this._groupItemsOfSelection() : [];
+    const baseKeys = d.additive && this.ui.selection?.kind === 'wall' ? this.ui.selection.edgeKeys : [];
+
+    // 部屋を丸ごと囲んだら複数選択。部屋を囲まず壁に触れただけなら壁の選択
+    const pickItems = baseItems.length > 0
+      || (!baseKeys.length && (inside.some((it) => it.kind === 'room') || !keys.length));
+    if (pickItems) {
+      if (!inside.length) return;
+      this._setGroupSelection([...baseItems, ...inside]);
+    } else {
+      if (!keys.length) return;
+      this.ui.selection = { kind: 'wall', edgeKeys: [...new Set([...baseKeys, ...keys])] };
+    }
+    this.onUI();
   }
 
   /**

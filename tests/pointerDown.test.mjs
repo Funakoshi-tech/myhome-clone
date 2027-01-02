@@ -1,4 +1,4 @@
-// 2D エディタでマウスを押したときに、何が選ばれ、どのドラッグが始まるかの確認
+// 2D エディタでマウスを押したときに、何が選ばれ、どのドラッグが始まるかと、範囲選択の結果の確認
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { setup, M } from './editorHarness.mjs';
@@ -199,4 +199,50 @@ test('部屋を描くツールは、グリッドに合わせた点から始ま�
   const { editor, press } = ready();
   editor.ui.tool = 'room';
   assert.deepEqual(press({ x: 900, z: 20 }), { kind: 'room', start: { x: 910, z: 0 }, cur: { x: 910, z: 0 } });
+});
+
+// ---- 範囲選択 ----
+/** from から to まで範囲ドラッグしたあとの選択 */
+function marquee(selection, from, to, shiftKey) {
+  const { editor, press } = ready(selection);
+  // 部屋の内側を押すと部屋を掴むので、外側から囲む
+  assert.equal(press(from, { shiftKey }).kind, 'marquee');
+  editor._onMove({ x: to.x * SCALE, y: to.z * SCALE });
+  editor._onUp({ x: to.x * SCALE, y: to.z * SCALE });
+  assert.equal(editor.drag, null);
+  return editor.ui.selection;
+}
+const keyOfWall = (side) => {
+  const floor = ready().floor();
+  return M.wallEdgeKeyFromWall(floor.walls.find((w) => w.start[side] === 0 && w.end[side] === 0));
+};
+const LEFT_TOP = { x: -1000, z: 1000 }; // 左の壁だけをまたぐ範囲の始点
+
+test('範囲選択: Shift なら今の選択に足し、Shift なしなら置き換える', () => {
+  const sel = { kind: 'stair', id: 's1' };
+  const to = { x: 3500, z: 4000 }; // 左の壁をまたいで家具 f1 を囲む
+  assert.deepEqual(marquee(sel, LEFT_TOP, to, true), {
+    kind: 'group', items: [sel, { kind: 'furniture', id: 'f1' }],
+  });
+  assert.deepEqual(marquee(sel, LEFT_TOP, to, false), { kind: 'wall', edgeKeys: [keyOfWall('x')] });
+});
+
+test('範囲選択: Shift で複数選択に足しても、同じものは重複しない', () => {
+  const items = [{ kind: 'furniture', id: 'f1' }, { kind: 'stair', id: 's1' }];
+  const selection = marquee({ kind: 'group', items }, LEFT_TOP, { x: 4500, z: 7500 }, true);
+  assert.deepEqual(selection, { kind: 'group', items: [...items, { kind: 'partition', id: 'p1' }] });
+});
+
+test('範囲選択: 壁を選んでいるときの Shift は、壁を足す', () => {
+  const top = keyOfWall('z');
+  const selection = marquee({ kind: 'wall', edgeKeys: [top] }, LEFT_TOP, { x: 500, z: 2000 }, true);
+  assert.deepEqual(selection, { kind: 'wall', edgeKeys: [top, keyOfWall('x')] });
+});
+
+test('範囲選択: Shift で足すものがなければ、今の選択を残す', () => {
+  const sel = { kind: 'furniture', id: 'f1' };
+  // 壁に触れただけ / 何もない所 / 動かさずに離した
+  assert.deepEqual(marquee(sel, LEFT_TOP, { x: 500, z: 2000 }, true), sel);
+  assert.deepEqual(marquee(sel, OUTSIDE, { x: -5000, z: -5000 }, true), sel);
+  assert.deepEqual(marquee(sel, OUTSIDE, OUTSIDE, true), sel);
 });
