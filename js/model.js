@@ -1623,7 +1623,10 @@ export function normalizePlan(plan) {
     walls: Array.isArray(f.walls) ? f.walls : [],
     openings: Array.isArray(f.openings) ? f.openings : [],
     removedWallEdges: Array.isArray(f.removedWallEdges) ? f.removedWallEdges : [],
-    furniture: Array.isArray(f.furniture) ? f.furniture : [],
+    // 洗面化粧台の以前の既定の高さ（1800）は、今の 800 にする
+    furniture: (Array.isArray(f.furniture) ? f.furniture : []).map((i) => (
+      i.catalogId === 'vanity' && i.hMM === 1800 ? { ...i, hMM: 800 } : i
+    )),
     // 廃止した種類（廻り階段・螺旋階段）は位置と大きさを保って直進階段にする
     stairs: (Array.isArray(f.stairs) ? f.stairs : []).map((s) => (
       s.type === 'winding' || s.type === 'spiral' ? { ...s, type: 'straight' } : s

@@ -51,7 +51,7 @@ export const FURNITURE = [
   { id: 'bedsemi', name: 'セミダブルベッド', wMM: 1200, dMM: 2000, hMM: 450, color: '#1f618d', model3d: `${KENNEY_GLB}/bedDouble.glb` },
   { id: 'desk', name: '勉強デスク', wMM: 1100, dMM: 600, hMM: 700, color: '#9c640c', model3d: `${KENNEY_GLB}/desk.glb` },
   { id: 'chair', name: '椅子', wMM: 900, dMM: 500, hMM: 800, color: '#7d6608', model3d: `${KENNEY_GLB}/chair.glb` },
-  { id: 'vanity', name: '洗面化粧台', wMM: 1200, dMM: 450, hMM: 1800, color: '#5b8aa6', model3d: `${KENNEY_GLB}/bathroomCabinetDrawer.glb` },
+  { id: 'vanity', name: '洗面化粧台', wMM: 1200, dMM: 450, hMM: 800, color: '#5b8aa6', model3d: `${KENNEY_GLB}/bathroomCabinetDrawer.glb` },
   { id: 'tansu', name: 'タンス', wMM: 900, dMM: 500, hMM: 800, color: '#6e2c00', model3d: `${KENNEY_GLB}/sideTableDrawers.glb` },
   { id: 'livingChest', name: 'リビング収納', wMM: 1060, dMM: 430, hMM: 850, color: '#a9744a', procedural: 'chest' },
   { id: 'washer', name: '洗濯機', wMM: 640, dMM: 720, hMM: 1000, color: '#566573', model3d: `${KENNEY_GLB}/washer.glb` },
