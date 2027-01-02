@@ -15,6 +15,7 @@ import { drawVacuum2d } from './vacuumDraw2d.js';
 import { drawPool2d } from './poolDraw2d.js';
 import {
   ptSegDistScreen, pointInPolygonScreen, segIntersectsRect,
+  wallCrossingDist, placeLabel,
 } from './geometry2d.js';
 import {
   openingWallFor, openingWallAxes, applyOpeningToWall as applyOpeningToWallModel,
@@ -4589,6 +4590,7 @@ export class Editor2D {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
 
+    const labels = [];
     for (const edge of edges) {
       let wallHit = null;
       for (const face of wallFaces) {
@@ -4596,22 +4598,45 @@ export class Editor2D {
         if (!hit || hit.gap > FURNITURE_DIST_SHOW_MAX_MM) continue;
         if (!wallHit || hit.gap < wallHit.gap) wallHit = hit;
       }
-      if (wallHit) this._drawFurnitureDistGuide(ctx, edge.mid, wallHit.target, wallHit.gap, '#2c5080');
+      if (wallHit) this._drawFurnitureDistGuide(ctx, edge.mid, wallHit.target, wallHit.gap, '#2c5080', labels);
 
       let furnHit = null;
       for (const other of others) {
         for (const oe of _furnitureEdgesFrom(other)) {
           const hit = _edgeToFurnitureGap(edge, oe);
           if (!hit || hit.gap > FURNITURE_DIST_SHOW_MAX_MM) continue;
-          if (!furnHit || hit.gap < furnHit.gap) furnHit = hit;
+          if (furnHit && hit.gap >= furnHit.gap) continue;
+          if (this._wallBlocks(floor, edge.mid, hit.target)) continue;
+          furnHit = hit;
         }
       }
-      if (furnHit) this._drawFurnitureDistGuide(ctx, edge.mid, furnHit.target, furnHit.gap, '#9a6530');
+      if (furnHit) this._drawFurnitureDistGuide(ctx, edge.mid, furnHit.target, furnHit.gap, '#9a6530', labels);
+    }
+    // 数字は全部の線を引いた後に描く（後の線が数字を横切らないように）
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = '#ffffff';
+    ctx.setLineDash([]);
+    const placed = [];
+    for (const l of labels) {
+      const at = placeLabel(placed, l.x, l.y, ctx.measureText(l.text).width + 4);
+      ctx.strokeText(l.text, at.x, at.y);
+      ctx.fillStyle = l.color;
+      ctx.fillText(l.text, at.x, at.y);
     }
     ctx.restore();
   }
 
-  _drawFurnitureDistGuide(ctx, fromW, toW, distMM, color) {
+  /** a から b の間に壁・追加壁があるか（間口の部分は通り抜けられる） */
+  _wallBlocks(floor, a, b) {
+    return M.allWalls(floor).some((wall) => {
+      const at = wallCrossingDist(a, b, wall);
+      if (at == null) return false;
+      return !this._openingGapRanges(floor, wall, { types: ['maguchi'] })
+        .some((g) => at >= g.start && at <= g.end);
+    });
+  }
+
+  _drawFurnitureDistGuide(ctx, fromW, toW, distMM, color, labels) {
     const sa = this.worldToScreen(fromW.x, fromW.z);
     const sb = this.worldToScreen(toW.x, toW.z);
     if (Math.hypot(sb.x - sa.x, sb.y - sa.y) < 6) return;
@@ -4622,16 +4647,7 @@ export class Editor2D {
     ctx.lineTo(sb.x, sb.y);
     ctx.stroke();
 
-    const label = `${Math.round(distMM)}mm`;
-    const mx = (sa.x + sb.x) / 2;
-    const my = (sa.y + sb.y) / 2;
-    ctx.fillStyle = '#ffffff';
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 3;
-    ctx.strokeText(label, mx, my);
-    ctx.lineWidth = 1;
-    ctx.fillStyle = color;
-    ctx.fillText(label, mx, my);
+    labels.push({ text: `${Math.round(distMM)}mm`, x: (sa.x + sb.x) / 2, y: (sa.y + sb.y) / 2, color });
   }
 
   _drawFurnitureFallbackRect(ctx, f, sc, hw, hd) {

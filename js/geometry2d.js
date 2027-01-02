@@ -53,3 +53,25 @@ export function segIntersectsRect(ax, ay, bx, by, rx0, ry0, rx1, ry1) {
   }
   return false;
 }
+
+/** 線分 a-b が壁芯 wall.start-end を横切るなら、壁始点からの交点距離（mm）。横切らなければ null */
+export function wallCrossingDist(a, b, wall) {
+  const { start: s, end: e } = wall;
+  const rx = b.x - a.x, rz = b.z - a.z;
+  const wx = e.x - s.x, wz = e.z - s.z;
+  const d = rx * wz - rz * wx;
+  if (Math.abs(d) < 1e-9) return null;
+  const t = ((s.x - a.x) * wz - (s.z - a.z) * wx) / d;
+  const u = ((s.x - a.x) * rz - (s.z - a.z) * rx) / d;
+  if (t < 0 || t > 1 || u < 0 || u > 1) return null;
+  return u * Math.hypot(wx, wz);
+}
+
+/** 中心 (x,y)・幅 w のラベルを、置き済みの placed と重ならない高さへ上下にずらして登録する */
+export function placeLabel(placed, x, y, w, h = 12) {
+  const hits = (cy) => placed.some((p) => Math.abs(p.x - x) < (p.w + w) / 2 && Math.abs(p.y - cy) < h);
+  let cy = y;
+  for (let i = 1; hits(cy); i++) cy = y + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * h;
+  placed.push({ x, y: cy, w });
+  return { x, y: cy };
+}
