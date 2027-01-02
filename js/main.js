@@ -1073,6 +1073,18 @@ function buildProps() {
   }
 }
 
+// 選択の種類ごとのプロパティ欄。(body, sel, floor) を受け取って行を足す。対象が見つからなければ false を返す
+const PROPS_BUILDERS = {
+  room: buildRoomProps,
+  furniture: buildFurnitureProps,
+  stair: buildStairProps,
+  opening: buildOpeningProps,
+  partition: buildPartitionProps,
+  site: buildSiteProps,
+  group: buildGroupProps,
+  wall: buildWallProps,
+};
+
 function buildPropsContent() {
   const body = $('#props-body');
   const sel = ui.selection;
@@ -1085,396 +1097,286 @@ function buildPropsContent() {
     return;
   }
   body.className = '';
-
-  if (sel.kind === 'room') {
-    const r = floor.rooms.find((x) => x.id === sel.id);
-    if (!r) { body.textContent = '—'; return; }
-    const areaM2 = M.polygonAreaM2(r.polygon);
-    const tatami = store.current().meta.tatamiM2 || 1.62;
-
-    // 名前
-    body.appendChild(field('名前', inputText(r.name || '', (v) => {
-      editor.applyToSelection((room) => { room.name = v; });
-    })));
-
-    // 種別
-    const typeSel = document.createElement('select');
-    for (const t of ROOM_TYPES) {
-      const o = document.createElement('option');
-      o.value = t.id; o.textContent = t.name;
-      if (t.id === r.type) o.selected = true;
-      typeSel.appendChild(o);
-    }
-    typeSel.addEventListener('change', () => {
-      const t = getRoomType(typeSel.value);
-      editor.applyToSelection((room) => { room.type = t.id; });
-    });
-    body.appendChild(field('種別', typeSel));
-
-    // バルコニー：屋外側の手すり壁の高さ
-    if (r.type === 'balcony') {
-      const ceiling = M.floorCeilingMM(floor);
-      const parapetInput = inputNumber(M.balconyParapetMM(r, ceiling), (v) => {
-        editor.applyToSelection((room) => { room.parapetHeightMM = M.balconyParapetMM({ parapetHeightMM: v }, ceiling); });
-      });
-      parapetInput.min = String(M.MIN_BALCONY_PARAPET_MM);
-      parapetInput.max = String(ceiling);
-      parapetInput.step = '50';
-      body.appendChild(field('手すりの高さ (mm)', parapetInput));
-      body.appendChild(propNote('屋外側の壁の高さです。居室と共有する壁は天井高のままです。'));
-    }
-
-    // 床材
-    const floorSel = document.createElement('select');
-    const currentFlooring = flooringForRoom(r);
-    for (const ft of FLOORING_TYPES) {
-      const o = document.createElement('option');
-      o.value = ft.id;
-      o.textContent = ft.name;
-      if (ft.id === currentFlooring.id) o.selected = true;
-      floorSel.appendChild(o);
-    }
-    floorSel.addEventListener('change', () => {
-      const id = floorSel.value;
-      editor.applyToSelection((room) => { room.flooringId = id; });
-    });
-    body.appendChild(field('床材', floorSel));
-
-    // ラベル表示
-    body.appendChild(checkRow('ラベルを表示', r.labelVisible !== false, (on) => {
-      editor.applyToSelection((room) => { room.labelVisible = on; });
-    }));
-
-    body.appendChild(readonlyRow('面積', M.formatAreaLabel(areaM2, tatami)));
-
-    body.appendChild(deleteButton('この部屋を削除'));
-  } else if (sel.kind === 'furniture') {
-    const f = floor.furniture.find((x) => x.id === sel.id);
-    if (!f) { body.textContent = '—'; return; }
-    const cat = getFurniture(f.catalogId);
-
-    body.appendChild(readonlyRow('種類', cat.name));
-    body.appendChild(field('幅 (mm)', inputNumberLive(f.wMM, (v) => {
-      updateFurnitureDimension('wMM', v);
-    })));
-    body.appendChild(field('奥行 (mm)', inputNumberLive(f.dMM, (v) => {
-      updateFurnitureDimension('dMM', v);
-    }, { min: 200 })));
-    if (cat.fullHeight) {
-      body.appendChild(readonlyRow('高さ', '床〜天井（天井高に追従）'));
-    } else {
-      body.appendChild(field('高さ (mm)', inputNumberLive(f.hMM, (v) => {
-        updateFurnitureDimension('hMM', v);
-      })));
-    }
-
-    if (isWallMountedFurniture(f)) {
-      const mountY = f.y ?? cat?.yMM ?? 0;
-      body.appendChild(field('取付高さ (mm)', inputNumberLive(mountY, (v) => {
-        updateFurnitureMountY(v);
-      }, { min: 0, max: 3500 })));
-      body.appendChild(readonlyRow('備考', '床面から上吊り棚の下端までの高さ'));
-    }
-
-    // 回転
-    const rotWrap = document.createElement('div');
-    rotWrap.className = 'btn-row';
-    const rl = document.createElement('button');
-    rl.className = 'btn'; rl.textContent = '⟲ -90°';
-    rl.addEventListener('click', () => editor.rotateSelectedFurniture(-90));
-    const rr = document.createElement('button');
-    rr.className = 'btn'; rr.textContent = '+90° ⟳';
-    rr.addEventListener('click', () => editor.rotateSelectedFurniture(90));
-    rotWrap.append(rl, rr);
-    body.appendChild(field(`向き（${f.rotationDeg || 0}°）`, rotWrap));
-    if (isFreeRotateFurniture(f)) {
-      // 車・自転車・植栽・プールは好きな角度に置ける（緑の回転ハンドルのドラッグでも 1° 単位で回る）
-      const fine = document.createElement('div');
-      fine.className = 'btn-row';
-      const fl = document.createElement('button');
-      fl.className = 'btn'; fl.textContent = '⟲ -15°';
-      fl.addEventListener('click', () => editor.rotateSelectedFurniture(-15));
-      const fr = document.createElement('button');
-      fr.className = 'btn'; fr.textContent = '+15° ⟳';
-      fr.addEventListener('click', () => editor.rotateSelectedFurniture(15));
-      fine.append(fl, fr);
-      body.appendChild(field('細かく回す', fine));
-      const deg = inputNumber(Math.round(f.rotationDeg || 0), (v) => editor.setSelectedFurnitureRotation(v));
-      deg.step = '1'; deg.min = '0'; deg.max = '359';
-      body.appendChild(field('角度 (°)', deg));
-      body.appendChild(readonlyRow('ヒント', '緑の丸をドラッグで 1° 単位（直角に吸着、Shift で 15° 刻み）'));
-    }
-
-    // 色
-    body.appendChild(field('色', inputColor(f.color || '#888888', (v) => {
-      editor.applyToSelection((fr) => { fr.color = v; });
-    })));
-
-    body.appendChild(deleteButton('この家具を削除'));
-
-  } else if (sel.kind === 'stair') {
-    const s = (floor.stairs || []).find((x) => x.id === sel.id);
-    if (!s) { body.textContent = '—'; return; }
-    const def = getStairType(s.type);
-
-    body.appendChild(readonlyRow('種類', def.name));
-    body.appendChild(readonlyRow('サイズ', `W${s.widthMM}×D${s.depthMM}mm`));
-
-    // 種別変更
-    const typeSel = document.createElement('select');
-    for (const t of STAIR_TYPES) {
-      const o = document.createElement('option');
-      o.value = t.id; o.textContent = `${t.icon} ${t.name}`;
-      if (t.id === s.type) o.selected = true;
-      typeSel.appendChild(o);
-    }
-    typeSel.addEventListener('change', () => {
-      const newDef = getStairType(typeSel.value);
-      editor.applyToSelection((stair) => {
-        stair.type = newDef.id;
-        stair.widthMM = newDef.defaultW;
-        stair.depthMM = newDef.defaultD;
-        Object.assign(stair, M.snapStairCenter(stair, stair, store.current().meta.snapDivisions || 2));
-      });
-    });
-    body.appendChild(field('種別変更', typeSel));
-
-    // 回転
-    const rotWrap = document.createElement('div');
-    rotWrap.className = 'btn-row';
-    const rl = document.createElement('button');
-    rl.className = 'btn'; rl.textContent = '⟲ -90°';
-    rl.addEventListener('click', () => editor.rotateSelectedStair(-90));
-    const rr = document.createElement('button');
-    rr.className = 'btn'; rr.textContent = '+90° ⟳';
-    rr.addEventListener('click', () => editor.rotateSelectedStair(90));
-    rotWrap.append(rl, rr);
-    body.appendChild(field(`向き（${s.rotationDeg || 0}°）`, rotWrap));
-
-    if (stairCanMirror(s.type)) {
-      const flip = document.createElement('button');
-      flip.className = 'btn';
-      flip.textContent = '左右反転';
-      flip.addEventListener('click', () => editor.flipSelectedStair());
-      const flipLabel = s.type === 'u_shape'
-        ? `登り口（${s.mirror ? '右' : '左'}）`
-        : s.type === 'u_winder' || s.type === 'u_open'
-          ? `出入り口の側（${s.mirror ? '左' : '右'}）`
-          : `曲がる向き（${!!s.mirror === (s.type === 'l_shape') ? '右' : '左'}）`; // L字階段は反転なしで左へ曲がる
-      body.appendChild(field(flipLabel, flip));
-    }
-
-    body.appendChild(deleteButton('この階段を削除'));
-
-  } else if (sel.kind === 'opening') {
-    const op = (floor.openings || []).find((x) => x.id === sel.id);
-    if (!op) { body.textContent = '—'; return; }
-    const def = getOpeningType(op.type);
-    const wall = M.findWall(floor, op.wallId);
-    const wallLen = wall ? Math.round(Math.hypot(
-      wall.end.x - wall.start.x, wall.end.z - wall.start.z,
-    )) : 0;
-
-    body.appendChild(readonlyRow('種類', def.name));
-    if (wallLen > 0) body.appendChild(readonlyRow('壁長さ', `${wallLen}mm`));
-
-    if (wall) {
-      const ext = M.isExteriorWall(wall, floor, store.current());
-      body.appendChild(readonlyRow('壁区分', ext ? '外壁' : '内壁（間仕切り）'));
-      if (wall.partition) {
-        const pick = document.createElement('button');
-        pick.type = 'button';
-        pick.className = 'btn wide';
-        pick.textContent = 'この追加壁を選択';
-        pick.addEventListener('click', () => editor.selectPartition(wall.id));
-        body.appendChild(pick);
-      }
-      body.appendChild(field('壁厚 (mm)', inputNumber(wall.thicknessMM ?? 120, (v) => {
-        store.update((plan) => {
-          const fl = M.getFloor(plan, ui.floorId);
-          const w = [...fl.walls, ...(fl.partitions || [])].find((x) => x.id === wall.id);
-          if (w) w.thicknessMM = Math.max(50, Math.round(v));
-        });
-        editor.draw();
-        if (ui.view === '3d') viewer.rebuild();
-      })));
-    }
-
-    if (op.type === 'door') {
-      // ドア：幅と開き方反転
-      body.appendChild(field('幅 (mm)', inputNumber(op.widthMM, (v) => {
-        editor.applyToSelection((o) => {
-          o.widthMM = Math.max(100, v);
-          if (wall) {
-            const halfW = o.widthMM / 2;
-            o.offsetMM = Math.max(halfW, Math.min(wallLen - halfW, o.offsetMM));
-          }
-        });
-      })));
-      const flipWrap = document.createElement('div');
-      flipWrap.className = 'btn-row';
-      const lr = document.createElement('button');
-      lr.className = 'btn';
-      lr.textContent = '左右反転';
-      lr.addEventListener('click', () => editor.toggleDoorFlip('flipLR'));
-      const ud = document.createElement('button');
-      ud.className = 'btn';
-      ud.textContent = '上下反転';
-      ud.addEventListener('click', () => editor.toggleDoorFlip('flipUD'));
-      flipWrap.append(lr, ud);
-      body.appendChild(field('開き方', flipWrap));
-    } else if (op.type === 'maguchi') {
-      body.appendChild(field('幅 (mm)', inputNumber(op.widthMM, (v) => {
-        editor.applyToSelection((o) => {
-          o.widthMM = Math.max(100, v);
-          if (wall) {
-            const halfW = o.widthMM / 2;
-            o.offsetMM = Math.max(halfW, Math.min(wallLen - halfW, o.offsetMM));
-          }
-        });
-      })));
-      body.appendChild(readonlyRow('高さ', '床〜天井（壁高さに追従）'));
-    } else {
-      // 窓・掃き出し窓：幅・腰高・開口高
-      body.appendChild(field('幅 (mm)', inputNumber(op.widthMM, (v) => {
-        editor.applyToSelection((o) => {
-          o.widthMM = Math.max(100, v);
-          if (wall) {
-            const halfW = o.widthMM / 2;
-            o.offsetMM = Math.max(halfW, Math.min(wallLen - halfW, o.offsetMM));
-          }
-        });
-      })));
-      body.appendChild(field('腰高 (mm)', inputNumber(op.sillMM, (v) => {
-        editor.applyToSelection((o) => { o.sillMM = Math.max(0, v); });
-      })));
-      body.appendChild(field('開口高 (mm)', inputNumber(op.heightMM, (v) => {
-        editor.applyToSelection((o) => { o.heightMM = Math.max(100, v); });
-      })));
-      if (op.type === 'hikite') {
-        const flip = document.createElement('button');
-        flip.className = 'btn';
-        flip.textContent = '左右反転';
-        flip.addEventListener('click', () => editor.flipSelectedHikite());
-        body.appendChild(field(`戸の位置（${op.mirror ? '右' : '左'}）`, flip));
-      }
-      if (op.type === 'oreto1') {
-        const flip = document.createElement('button');
-        flip.className = 'btn';
-        flip.textContent = '左右反転';
-        flip.addEventListener('click', () => editor.flipSelectedHikite());
-        body.appendChild(field(`吊り元（${op.mirror ? '右' : '左'}）`, flip));
-      }
-      if (op.type === 'oreto' || op.type === 'oreto1') {
-        const flip = document.createElement('button');
-        flip.className = 'btn';
-        flip.textContent = '反転';
-        flip.addEventListener('click', () => editor.flipSelectedFoldingSide());
-        body.appendChild(field('開く向き', flip));
-      }
-    }
-    body.appendChild(readonlyRow('壁中心からの距離', `${Math.round(op.offsetMM)}mm`));
-
-    body.appendChild(deleteButton('この建具を削除'));
-  } else if (sel.kind === 'partition') {
-    const p = (floor.partitions || []).find((x) => x.id === sel.id);
-    if (!p) { body.textContent = '—'; return; }
-    const plan = store.current();
-    const ceil = floor.ceilingHeightMM || 2400;
-
-    body.appendChild(readonlyRow('種類', '壁（追加）'));
-    body.appendChild(readonlyRow('高さ', `${ceil}mm（階の天井高に追従）`));
-
-    body.appendChild(field('長さ (mm)', inputNumber(p.lengthMM, (v) => {
-      editor.applyToSelection((pt, fl) => {
-        M.setPartitionLength(fl, pt, Math.max(M.P_MM / 2, M.snap(v, plan.meta.snapDivisions || 2)));
-      });
-    })));
-
-    body.appendChild(field('壁厚 (mm)', inputNumber(p.thicknessMM ?? 120, (v) => {
-      editor.applyToSelection((pt) => {
-        pt.thicknessMM = Math.max(50, Math.round(v));
-      });
-    })));
-
-    const rotWrap = document.createElement('div');
-    rotWrap.className = 'btn-row';
-    const rl = document.createElement('button');
-    rl.className = 'btn'; rl.textContent = '⟲ -45°';
-    rl.addEventListener('click', () => editor.rotateSelectedPartition(-45));
-    const rr = document.createElement('button');
-    rr.className = 'btn'; rr.textContent = '+45° ⟳';
-    rr.addEventListener('click', () => editor.rotateSelectedPartition(45));
-    rotWrap.append(rl, rr);
-    body.appendChild(field(`向き（${p.rotationDeg || 0}°）`, rotWrap));
-
-    body.appendChild(deleteButton('この壁を削除'));
-  } else if (sel.kind === 'site') {
-    const b = store.current().site?.boundary || [];
-    if (!SITE.isValidSite(b)) { body.textContent = '—'; return; }
-    body.appendChild(readonlyRow('種類', '敷地'));
-    body.appendChild(readonlyRow('面積', SITE.siteAreaLabel(b)));
-    body.appendChild(readonlyRow('周長', `${SITE.perimeterM(b).toFixed(2)}m`));
-    if (SITE.hasSelfIntersection(b)) body.appendChild(readonlyRow('注意', '辺が交差しています'));
-    b.forEach((_, i) => {
-      const j = (i + 1) % b.length;
-      body.appendChild(field(`辺${i + 1}（頂点${i + 1}→${j + 1}） mm`,
-        inputNumber(Math.round(SITE.edgeLengthMM(b, i)), (v) => editor.setSiteEdgeLength(i, v))));
-    });
-    body.appendChild(propNote(`内角: ${b.map((_, i) => `${i + 1}: ${SITE.interiorAngleDeg(b, i).toFixed(1)}°`).join(' / ')}`));
-    body.appendChild(propNote('辺の長さを変えると、その辺の終点の頂点が辺に沿って動きます（次の辺の長さ・角度が変わります）。頂点は図上でドラッグ、右クリックで追加・削除できます。'));
-    body.appendChild(deleteButton('敷地を削除'));
-  } else if (sel.kind === 'group') {
-    body.appendChild(readonlyRow('選択', `${sel.items.length} 個選択中`));
-    const labels = { room: '部屋', furniture: '家具', stair: '階段', partition: '追加壁' };
-    for (const [kind, label] of Object.entries(labels)) {
-      const n = sel.items.filter((it) => it.kind === kind).length;
-      if (n) body.appendChild(readonlyRow(label, `${n} 個`));
-    }
-    body.appendChild(readonlyRow('移動', '選択したものをドラッグ'));
-    body.appendChild(deleteButton('選択したものを削除'));
-
-  } else if (sel.kind === 'wall') {
-    const keys = sel.edgeKeys || [];
-    const walls = floor.walls.filter((w) => keys.includes(M.wallEdgeKeyFromWall(w)));
-    if (!walls.length) { body.textContent = '—'; return; }
-
-    const countLabel = keys.length > 1 ? `${keys.length} 本選択中` : '1 本選択中';
-    body.appendChild(readonlyRow('選択', countLabel));
-
-    const sample = walls[0];
-    const lenMM = Math.round(Math.hypot(
-      sample.end.x - sample.start.x, sample.end.z - sample.start.z,
-    ));
-    body.appendChild(readonlyRow('長さ', `${lenMM}mm`));
-
-    const plan = store.current();
-    const ext = M.isExteriorWall(sample, floor, plan);
-    body.appendChild(readonlyRow('壁区分', ext ? '外壁' : '内壁（間仕切り）'));
-
-    const shared = keys.some((key) =>
-      floor.walls.filter((w) => M.wallEdgeKeyFromWall(w) === key).length > 1,
-    );
-    if (shared) body.appendChild(readonlyRow('備考', '両側の部屋に共有する壁'));
-
-    body.appendChild(field('壁厚 (mm)', inputNumber(sample.thicknessMM ?? 120, (v) => {
-      const t = Math.max(50, Math.round(v));
-      store.update((draft) => {
-        const fl = M.getFloor(draft, ui.floorId);
-        for (const key of keys) {
-          for (const w of fl.walls) {
-            if (M.wallEdgeKeyFromWall(w) === key) w.thicknessMM = t;
-          }
-        }
-      });
-      editor.draw();
-      if (ui.view === '3d') viewer.rebuild();
-    })));
-
-    body.appendChild(deleteButton(keys.length > 1 ? '選択した壁を削除' : 'この壁を削除'));
-  }
+  if (PROPS_BUILDERS[sel.kind]?.(body, sel, floor) === false) body.textContent = '—';
 }
 
+function buildRoomProps(body, sel, floor) {
+  const r = floor.rooms.find((x) => x.id === sel.id);
+  if (!r) return false;
+
+  body.appendChild(field('名前', inputText(r.name || '', (v) => {
+    editor.applyToSelection((room) => { room.name = v; });
+  })));
+  body.appendChild(field('種別', inputSelect(ROOM_TYPES, r.type, (id) => {
+    const t = getRoomType(id);
+    editor.applyToSelection((room) => { room.type = t.id; });
+  })));
+
+  // バルコニー：屋外側の手すり壁の高さ
+  if (r.type === 'balcony') {
+    const ceiling = M.floorCeilingMM(floor);
+    const parapetInput = inputNumber(M.balconyParapetMM(r, ceiling), (v) => {
+      editor.applyToSelection((room) => { room.parapetHeightMM = M.balconyParapetMM({ parapetHeightMM: v }, ceiling); });
+    });
+    parapetInput.min = String(M.MIN_BALCONY_PARAPET_MM);
+    parapetInput.max = String(ceiling);
+    parapetInput.step = '50';
+    body.appendChild(field('手すりの高さ (mm)', parapetInput));
+    body.appendChild(propNote('屋外側の壁の高さです。居室と共有する壁は天井高のままです。'));
+  }
+
+  body.appendChild(field('床材', inputSelect(FLOORING_TYPES, flooringForRoom(r).id, (id) => {
+    editor.applyToSelection((room) => { room.flooringId = id; });
+  })));
+  body.appendChild(checkRow('ラベルを表示', r.labelVisible !== false, (on) => {
+    editor.applyToSelection((room) => { room.labelVisible = on; });
+  }));
+  const tatami = store.current().meta.tatamiM2 || 1.62;
+  body.appendChild(readonlyRow('面積', M.formatAreaLabel(M.polygonAreaM2(r.polygon), tatami)));
+  body.appendChild(deleteButton('この部屋を削除'));
+}
+
+function buildFurnitureProps(body, sel, floor) {
+  const f = floor.furniture.find((x) => x.id === sel.id);
+  if (!f) return false;
+  const cat = getFurniture(f.catalogId);
+
+  body.appendChild(readonlyRow('種類', cat.name));
+  body.appendChild(field('幅 (mm)', inputNumberLive(f.wMM, (v) => updateFurnitureDimension('wMM', v))));
+  body.appendChild(field('奥行 (mm)', inputNumberLive(f.dMM, (v) => updateFurnitureDimension('dMM', v), { min: 200 })));
+  if (cat.fullHeight) {
+    body.appendChild(readonlyRow('高さ', '床〜天井（天井高に追従）'));
+  } else {
+    body.appendChild(field('高さ (mm)', inputNumberLive(f.hMM, (v) => updateFurnitureDimension('hMM', v))));
+  }
+
+  if (isWallMountedFurniture(f)) {
+    const mountY = f.y ?? cat?.yMM ?? 0;
+    body.appendChild(field('取付高さ (mm)', inputNumberLive(mountY, updateFurnitureMountY, { min: 0, max: 3500 })));
+    body.appendChild(readonlyRow('備考', '床面から上吊り棚の下端までの高さ'));
+  }
+
+  const rotate = (deg) => editor.rotateSelectedFurniture(deg);
+  body.appendChild(field(`向き（${f.rotationDeg || 0}°）`, rotateButtons(90, rotate)));
+  if (isFreeRotateFurniture(f)) {
+    // 車・自転車・植栽・プールは好きな角度に置ける（緑の回転ハンドルのドラッグでも 1° 単位で回る）
+    body.appendChild(field('細かく回す', rotateButtons(15, rotate)));
+    const deg = inputNumber(Math.round(f.rotationDeg || 0), (v) => editor.setSelectedFurnitureRotation(v));
+    deg.step = '1'; deg.min = '0'; deg.max = '359';
+    body.appendChild(field('角度 (°)', deg));
+    body.appendChild(readonlyRow('ヒント', '緑の丸をドラッグで 1° 単位（直角に吸着、Shift で 15° 刻み）'));
+  }
+
+  body.appendChild(field('色', inputColor(f.color || '#888888', (v) => {
+    editor.applyToSelection((fr) => { fr.color = v; });
+  })));
+  body.appendChild(deleteButton('この家具を削除'));
+}
+
+function buildStairProps(body, sel, floor) {
+  const s = (floor.stairs || []).find((x) => x.id === sel.id);
+  if (!s) return false;
+
+  body.appendChild(readonlyRow('種類', getStairType(s.type).name));
+  body.appendChild(readonlyRow('サイズ', `W${s.widthMM}×D${s.depthMM}mm`));
+  body.appendChild(field('種別変更', inputSelect(STAIR_TYPES, s.type, (id) => {
+    const newDef = getStairType(id);
+    editor.applyToSelection((stair) => {
+      stair.type = newDef.id;
+      stair.widthMM = newDef.defaultW;
+      stair.depthMM = newDef.defaultD;
+      Object.assign(stair, M.snapStairCenter(stair, stair, store.current().meta.snapDivisions || 2));
+    });
+  }, (t) => `${t.icon} ${t.name}`)));
+  body.appendChild(field(`向き（${s.rotationDeg || 0}°）`, rotateButtons(90, (deg) => editor.rotateSelectedStair(deg))));
+
+  if (stairCanMirror(s.type)) {
+    const flipLabel = s.type === 'u_shape'
+      ? `登り口（${s.mirror ? '右' : '左'}）`
+      : s.type === 'u_winder' || s.type === 'u_open'
+        ? `出入り口の側（${s.mirror ? '左' : '右'}）`
+        : `曲がる向き（${!!s.mirror === (s.type === 'l_shape') ? '右' : '左'}）`; // L字階段は反転なしで左へ曲がる
+    body.appendChild(field(flipLabel, actionButton('左右反転', () => editor.flipSelectedStair())));
+  }
+  body.appendChild(deleteButton('この階段を削除'));
+}
+
+function buildOpeningProps(body, sel, floor) {
+  const op = (floor.openings || []).find((x) => x.id === sel.id);
+  if (!op) return false;
+  const wall = M.findWall(floor, op.wallId);
+  const wallLen = wall ? wallLengthMM(wall) : 0;
+
+  body.appendChild(readonlyRow('種類', getOpeningType(op.type).name));
+  if (wallLen > 0) body.appendChild(readonlyRow('壁長さ', `${wallLen}mm`));
+
+  if (wall) {
+    body.appendChild(wallKindRow(wall, floor));
+    if (wall.partition) {
+      const pick = actionButton('この追加壁を選択', () => editor.selectPartition(wall.id));
+      pick.type = 'button';
+      pick.classList.add('wide');
+      body.appendChild(pick);
+    }
+    body.appendChild(wallThicknessField(wall, (fl) => (
+      [...fl.walls, ...(fl.partitions || [])].filter((x) => x.id === wall.id).slice(0, 1)
+    )));
+  }
+
+  // 幅を変えても、建具が壁の端からはみ出さないように位置を寄せる
+  body.appendChild(field('幅 (mm)', inputNumber(op.widthMM, (v) => {
+    editor.applyToSelection((o) => {
+      o.widthMM = Math.max(100, v);
+      if (wall) {
+        const halfW = o.widthMM / 2;
+        o.offsetMM = Math.max(halfW, Math.min(wallLen - halfW, o.offsetMM));
+      }
+    });
+  })));
+
+  if (op.type === 'door') {
+    body.appendChild(field('開き方', buttonRow(
+      actionButton('左右反転', () => editor.toggleDoorFlip('flipLR')),
+      actionButton('上下反転', () => editor.toggleDoorFlip('flipUD')),
+    )));
+  } else if (op.type === 'maguchi') {
+    body.appendChild(readonlyRow('高さ', '床〜天井（壁高さに追従）'));
+  } else {
+    // 窓・掃き出し窓：腰高・開口高
+    body.appendChild(field('腰高 (mm)', inputNumber(op.sillMM, (v) => {
+      editor.applyToSelection((o) => { o.sillMM = Math.max(0, v); });
+    })));
+    body.appendChild(field('開口高 (mm)', inputNumber(op.heightMM, (v) => {
+      editor.applyToSelection((o) => { o.heightMM = Math.max(100, v); });
+    })));
+    if (op.type === 'hikite' || op.type === 'oreto1') {
+      const what = op.type === 'hikite' ? '戸の位置' : '吊り元';
+      body.appendChild(field(`${what}（${op.mirror ? '右' : '左'}）`,
+        actionButton('左右反転', () => editor.flipSelectedHikite())));
+    }
+    if (op.type === 'oreto' || op.type === 'oreto1') {
+      body.appendChild(field('開く向き', actionButton('反転', () => editor.flipSelectedFoldingSide())));
+    }
+  }
+  body.appendChild(readonlyRow('壁中心からの距離', `${Math.round(op.offsetMM)}mm`));
+  body.appendChild(deleteButton('この建具を削除'));
+}
+
+function buildPartitionProps(body, sel, floor) {
+  const p = (floor.partitions || []).find((x) => x.id === sel.id);
+  if (!p) return false;
+  const plan = store.current();
+
+  body.appendChild(readonlyRow('種類', '壁（追加）'));
+  body.appendChild(readonlyRow('高さ', `${floor.ceilingHeightMM || 2400}mm（階の天井高に追従）`));
+  body.appendChild(field('長さ (mm)', inputNumber(p.lengthMM, (v) => {
+    editor.applyToSelection((pt, fl) => {
+      M.setPartitionLength(fl, pt, Math.max(M.P_MM / 2, M.snap(v, plan.meta.snapDivisions || 2)));
+    });
+  })));
+  body.appendChild(field('壁厚 (mm)', inputNumber(p.thicknessMM ?? 120, (v) => {
+    editor.applyToSelection((pt) => { pt.thicknessMM = Math.max(50, Math.round(v)); });
+  })));
+  body.appendChild(field(`向き（${p.rotationDeg || 0}°）`, rotateButtons(45, (deg) => editor.rotateSelectedPartition(deg))));
+  body.appendChild(deleteButton('この壁を削除'));
+}
+
+function buildSiteProps(body) {
+  const b = store.current().site?.boundary || [];
+  if (!SITE.isValidSite(b)) return false;
+  body.appendChild(readonlyRow('種類', '敷地'));
+  body.appendChild(readonlyRow('面積', SITE.siteAreaLabel(b)));
+  body.appendChild(readonlyRow('周長', `${SITE.perimeterM(b).toFixed(2)}m`));
+  if (SITE.hasSelfIntersection(b)) body.appendChild(readonlyRow('注意', '辺が交差しています'));
+  b.forEach((_, i) => {
+    const j = (i + 1) % b.length;
+    body.appendChild(field(`辺${i + 1}（頂点${i + 1}→${j + 1}） mm`,
+      inputNumber(Math.round(SITE.edgeLengthMM(b, i)), (v) => editor.setSiteEdgeLength(i, v))));
+  });
+  body.appendChild(propNote(`内角: ${b.map((_, i) => `${i + 1}: ${SITE.interiorAngleDeg(b, i).toFixed(1)}°`).join(' / ')}`));
+  body.appendChild(propNote('辺の長さを変えると、その辺の終点の頂点が辺に沿って動きます（次の辺の長さ・角度が変わります）。頂点は図上でドラッグ、右クリックで追加・削除できます。'));
+  body.appendChild(deleteButton('敷地を削除'));
+}
+
+function buildGroupProps(body, sel) {
+  body.appendChild(readonlyRow('選択', `${sel.items.length} 個選択中`));
+  const labels = { room: '部屋', furniture: '家具', stair: '階段', partition: '追加壁' };
+  for (const [kind, label] of Object.entries(labels)) {
+    const n = sel.items.filter((it) => it.kind === kind).length;
+    if (n) body.appendChild(readonlyRow(label, `${n} 個`));
+  }
+  body.appendChild(readonlyRow('移動', '選択したものをドラッグ'));
+  body.appendChild(deleteButton('選択したものを削除'));
+}
+
+function buildWallProps(body, sel, floor) {
+  const keys = sel.edgeKeys || [];
+  const inSelection = (w) => keys.includes(M.wallEdgeKeyFromWall(w));
+  const sample = floor.walls.find(inSelection);
+  if (!sample) return false;
+
+  body.appendChild(readonlyRow('選択', keys.length > 1 ? `${keys.length} 本選択中` : '1 本選択中'));
+  body.appendChild(readonlyRow('長さ', `${wallLengthMM(sample)}mm`));
+  body.appendChild(wallKindRow(sample, floor));
+  const shared = keys.some((key) =>
+    floor.walls.filter((w) => M.wallEdgeKeyFromWall(w) === key).length > 1,
+  );
+  if (shared) body.appendChild(readonlyRow('備考', '両側の部屋に共有する壁'));
+  body.appendChild(wallThicknessField(sample, (fl) => fl.walls.filter(inSelection)));
+  body.appendChild(deleteButton(keys.length > 1 ? '選択した壁を削除' : 'この壁を削除'));
+}
+
+// ---- プロパティ欄の部品 ----
+function wallLengthMM(wall) {
+  return Math.round(Math.hypot(wall.end.x - wall.start.x, wall.end.z - wall.start.z));
+}
+function wallKindRow(wall, floor) {
+  const ext = M.isExteriorWall(wall, floor, store.current());
+  return readonlyRow('壁区分', ext ? '外壁' : '内壁（間仕切り）');
+}
+/** 壁厚の入力欄。findWalls(floor) が返す壁すべてに反映する */
+function wallThicknessField(wall, findWalls) {
+  return field('壁厚 (mm)', inputNumber(wall.thicknessMM ?? 120, (v) => {
+    const t = Math.max(50, Math.round(v));
+    store.update((plan) => {
+      for (const w of findWalls(M.getFloor(plan, ui.floorId))) w.thicknessMM = t;
+    });
+    editor.draw();
+    if (ui.view === '3d') viewer.rebuild();
+  }));
+}
+function actionButton(text, onClick) {
+  const b = document.createElement('button');
+  b.className = 'btn';
+  b.textContent = text;
+  b.addEventListener('click', onClick);
+  return b;
+}
+function buttonRow(...buttons) {
+  const row = document.createElement('div');
+  row.className = 'btn-row';
+  row.append(...buttons);
+  return row;
+}
+/** 左右に stepDeg ずつ回すボタンの組 */
+function rotateButtons(stepDeg, rotate) {
+  return buttonRow(
+    actionButton(`⟲ -${stepDeg}°`, () => rotate(-stepDeg)),
+    actionButton(`+${stepDeg}° ⟳`, () => rotate(stepDeg)),
+  );
+}
+function inputSelect(options, currentId, onChange, labelOf = (o) => o.name) {
+  const s = document.createElement('select');
+  for (const opt of options) {
+    const o = document.createElement('option');
+    o.value = opt.id;
+    o.textContent = labelOf(opt);
+    if (opt.id === currentId) o.selected = true;
+    s.appendChild(o);
+  }
+  s.addEventListener('change', () => onChange(s.value));
+  return s;
+}
 function field(label, el) {
   const row = document.createElement('div');
   row.className = 'prop-row';

@@ -1,63 +1,7 @@
 // 2D エディタのドラッグ操作と部屋の頂点の追加・削除が 1 回の「元に戻す」で戻り、やり直せることの確認
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { registerHooks } from 'node:module';
-
-// three はブラウザの importmap で解決するので、テストでは空のモジュールにする（家具アイコンは空の実装に差し替える）
-registerHooks({
-  resolve(specifier, context, nextResolve) {
-    if (specifier !== 'three') return nextResolve(specifier, context);
-    return { url: 'data:text/javascript,', shortCircuit: true };
-  },
-  load(url, context, nextLoad) {
-    if (!url.endsWith('/js/furnitureIcon2d.js')) return nextLoad(url, context);
-    return {
-      format: 'module',
-      shortCircuit: true,
-      source: 'export const getFurnitureIcon = () => null; export const requestFurnitureIcon = () => {};',
-    };
-  },
-});
-
-const mem = new Map();
-globalThis.localStorage = {
-  getItem: (k) => (mem.has(k) ? mem.get(k) : null),
-  setItem: (k, v) => mem.set(k, v),
-};
-
-const { Store } = await import('../js/store.js');
-const { Editor2D } = await import('../js/editor2d.js');
-const M = await import('../js/model.js');
-
-const db = {
-  getImage: async () => null,
-  putImage: async () => true,
-  listImageMeta: async () => [],
-  deleteImages: async () => {},
-  addBackup: async () => true,
-  listBackups: async () => [],
-  latestBackup: async () => null,
-  deleteBackups: async () => {},
-};
-
-// 画面には触れず、ドラッグの移動と確定だけを本物のメソッドで動かす。ワールド座標 = 画面座標
-function setup() {
-  mem.clear();
-  const store = new Store({ images: new Map(), db });
-  const editor = Object.create(Editor2D.prototype);
-  Object.assign(editor, {
-    store,
-    active: true,
-    ui: { floorId: store.current().floors[0].id, tool: 'select', furnitureWallMagnet: false },
-    draw() {},
-    onUI() {},
-    _mouse: (e) => ({ sx: e.x, sy: e.y }),
-    screenToWorld: (x, z) => ({ x, z }),
-    worldToScreen: (x, z) => ({ x, y: z }),
-  });
-  const floor = () => M.getFloor(store.current(), editor.ui.floorId);
-  return { store, editor, floor };
-}
+import { setup, M } from './editorHarness.mjs';
 
 function seed(store, editor) {
   store.update((plan) => {

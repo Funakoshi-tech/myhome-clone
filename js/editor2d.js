@@ -725,65 +725,9 @@ export class Editor2D {
       return;
     }
 
-    // ---- 右クリック ----
     if (e.button === 2) {
       this._hideContextMenu();
-      if (tool !== 'select') return;
-      if (this.ui.selection) {
-        const sel = this.ui.selection;
-        // 部屋：追加頂点上なら削除 → 辺上なら頂点挿入（メニューより優先）
-        if (sel.kind === 'room') {
-          const room = this._floor().rooms.find((r) => r.id === sel.id);
-          if (room) {
-            const vi = this._vertexHandleAt(room, sx, sy);
-            if (vi >= 0 && this._canDeleteVertex(room, vi)) {
-              this._deleteRoomVertex(room, vi);
-              return;
-            }
-            const ei = this._edgeAt(room, w);
-            if (ei >= 0) {
-              this._insertRoomVertex(room, ei, w);
-              return;
-            }
-          }
-        }
-        // 敷地：頂点上なら削除 → 辺上なら頂点挿入
-        if (sel.kind === 'site' && this._hasSite()) {
-          const vi = this._siteVertexAt(sx, sy);
-          if (vi >= 0) { this._siteRemoveVertex(vi); return; }
-          const ei = this._siteEdgeAt(w);
-          if (ei >= 0) { this._siteInsertVertex(ei, w); return; }
-        }
-      }
-      // 選択していないパーツの上 → それを選んでメニューを出す（家具はプロパティ欄の寸法も見せる）
-      const onSelection = this._isOnSelection(w, sx, sy);
-      const hit = this._hitTest(w, sx, sy);
-      const current = this.ui.selection;
-      const canPick = hit && CONTEXT_MENU_KINDS.has(hit.kind)
-        && !(onSelection && current?.kind === 'group')
-        && !(hit.kind === current?.kind && hit.id === current?.id)
-        && !(hit.kind === 'room' && onSelection);
-      if (canPick) {
-        this.ui.selection = { kind: hit.kind, id: hit.id };
-        this.hoverVertex = null;
-        this.hoverEdge = null;
-        this.hoverWallKey = null;
-        this.onUI();
-        this.draw();
-        if (hit.kind === 'furniture') {
-          document.getElementById('props-pane')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-        }
-        this._showContextMenu(e.clientX, e.clientY);
-        return;
-      }
-      // 選択済みパーツ上 → コンテキストメニュー
-      if (onSelection) {
-        if (this.ui.selection?.kind === 'furniture') {
-          document.getElementById('props-pane')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-        }
-        this._showContextMenu(e.clientX, e.clientY);
-        return;
-      }
+      if (tool === 'select') this._onRightDown(e, sx, sy, w);
       return;
     }
 
@@ -809,258 +753,297 @@ export class Editor2D {
     }
 
     // ---- select ツール ----
-    // 家具・階段の回転ハンドル（選択前でも掴める。複数選択の操作中は使わない）
-    if (!e.shiftKey && this.ui.selection?.kind !== 'group') {
-      const stairRH = this._stairAtRotateHandle(sx, sy);
-      if (stairRH) {
-        this.ui.selection = { kind: 'stair', id: stairRH.id };
-        this.hoverVertex = null;
-        this.hoverEdge = null;
-        this.hoverWallKey = null;
-        this.onUI();
+    if (!e.shiftKey && this._startRotateAtHandle(sx, sy)) return;
+    if (this._startDragOnSelection(e, sx, sy, w)) return;
+    this._pickAndStartDrag(e, sx, sy, w);
+  }
+
+  _clearHover() {
+    this.hoverVertex = null;
+    this.hoverEdge = null;
+    this.hoverWallKey = null;
+  }
+
+  /** 今の階から家具・階段・追加壁を探す */
+  _floorItem(kind, id) {
+    const floor = this._floor();
+    const list = { furniture: floor.furniture, stair: floor.stairs, partition: floor.partitions }[kind];
+    return (list || []).find((x) => x.id === id);
+  }
+
+  /** 家具・階段・追加壁の回転ドラッグ（rotate-furniture / rotate-stair / rotate-partition）を始める */
+  _startRotate(kind, item) {
+    this.drag = {
+      kind: `rotate-${kind}`,
+      id: item.id,
+      centerW: { x: item.x, z: item.z },
+      origRotationDeg: item.rotationDeg || 0,
+    };
+  }
+
+  /** 家具・階段・追加壁の移動ドラッグ（move-furniture / move-stair / move-partition）を始める */
+  _startMove(kind, item, sx, sy, w) {
+    this.drag = {
+      kind: `move-${kind}`, id: item.id, startW: w, ox: item.x, oz: item.z,
+      ...this._clickStartMeta(sx, sy),
+    };
+  }
+
+  _startMoveOpening(op, wall, sx, sy, w) {
+    this.drag = {
+      kind: 'move-opening', id: op.id, wallId: wall.id,
+      startW: w, origOffset: op.offsetMM,
+      origWallId: op.wallId,
+      origWallEdgeKey: op.wallEdgeKey,
+      ...this._clickStartMeta(sx, sy),
+    };
+  }
+
+  /** 右クリック（選択ツール）：頂点の追加・削除か、コンテキストメニュー */
+  _onRightDown(e, sx, sy, w) {
+    if (this.ui.selection) {
+      const sel = this.ui.selection;
+      // 部屋：追加頂点上なら削除 → 辺上なら頂点挿入（メニューより優先）
+      if (sel.kind === 'room') {
+        const room = this._floor().rooms.find((r) => r.id === sel.id);
+        if (room) {
+          const vi = this._vertexHandleAt(room, sx, sy);
+          if (vi >= 0 && this._canDeleteVertex(room, vi)) {
+            this._deleteRoomVertex(room, vi);
+            return;
+          }
+          const ei = this._edgeAt(room, w);
+          if (ei >= 0) {
+            this._insertRoomVertex(room, ei, w);
+            return;
+          }
+        }
+      }
+      // 敷地：頂点上なら削除 → 辺上なら頂点挿入
+      if (sel.kind === 'site' && this._hasSite()) {
+        const vi = this._siteVertexAt(sx, sy);
+        if (vi >= 0) { this._siteRemoveVertex(vi); return; }
+        const ei = this._siteEdgeAt(w);
+        if (ei >= 0) { this._siteInsertVertex(ei, w); return; }
+      }
+    }
+    // 選択していないパーツの上 → それを選んでメニューを出す（家具はプロパティ欄の寸法も見せる）
+    const onSelection = this._isOnSelection(w, sx, sy);
+    const hit = this._hitTest(w, sx, sy);
+    const current = this.ui.selection;
+    const canPick = hit && CONTEXT_MENU_KINDS.has(hit.kind)
+      && !(onSelection && current?.kind === 'group')
+      && !(hit.kind === current?.kind && hit.id === current?.id)
+      && !(hit.kind === 'room' && onSelection);
+    if (canPick) {
+      this.ui.selection = { kind: hit.kind, id: hit.id };
+      this._clearHover();
+      this.onUI();
+      this.draw();
+      if (hit.kind === 'furniture') {
+        document.getElementById('props-pane')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      }
+      this._showContextMenu(e.clientX, e.clientY);
+      return;
+    }
+    // 選択済みパーツ上 → コンテキストメニュー
+    if (onSelection) {
+      if (this.ui.selection?.kind === 'furniture') {
+        document.getElementById('props-pane')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      }
+      this._showContextMenu(e.clientX, e.clientY);
+    }
+  }
+
+  /** 家具・階段・追加壁の回転ハンドル上なら、選んで回転を始める（選択前でも掴める。複数選択の操作中は使わない） */
+  _startRotateAtHandle(sx, sy) {
+    if (this.ui.selection?.kind === 'group') return false;
+    let kind = 'stair';
+    let item = this._stairAtRotateHandle(sx, sy);
+    if (!item) { kind = 'furniture'; item = this._furnitureAtRotateHandle(sx, sy); }
+    if (!item) { kind = 'partition'; item = this._partitionAtRotateHandle(sx, sy); }
+    if (!item) return false;
+    this.ui.selection = { kind, id: item.id };
+    this._clearHover();
+    this.onUI();
+    this._startRotate(kind, item);
+    this.draw();
+    return true;
+  }
+
+  /** 選択中のもののハンドルか本体の上なら、そのドラッグを始めて true を返す（重なった他の要素より優先） */
+  _startDragOnSelection(e, sx, sy, w) {
+    const sel = this.ui.selection;
+    switch (sel?.kind) {
+      case 'opening': return this._startOpeningDrag(sel.id, sx, sy, w);
+      case 'furniture': return this._startFurnitureDrag(sel.id, sx, sy, w);
+      case 'stair': return this._startStairDrag(sel.id, sx, sy, w);
+      case 'partition': return this._startPartitionDrag(sel.id, sx, sy, w);
+      case 'room': return this._startRoomDrag(sel.id, e, sx, sy, w);
+      case 'site': return this._siteStartDrag(sx, sy, w);
+      default: return false;
+    }
+  }
+
+  /** 選択中の建具：回転ハンドル → 端点（幅調整）→ 移動 */
+  _startOpeningDrag(id, sx, sy, w) {
+    const floor = this._floor();
+    const op = (floor.openings || []).find((o) => o.id === id);
+    const wall = op ? this._openingWallFor(floor, op) : null;
+    if (!wall) return false;
+    if (op.type === 'door') {
+      if (this._doorRotateHandleHit(op, wall, sx, sy)) {
         this.drag = {
-          kind: 'rotate-stair',
-          id: stairRH.id,
-          centerW: { x: stairRH.x, z: stairRH.z },
-          origRotationDeg: stairRH.rotationDeg || 0,
+          kind: 'rotate-door', id: op.id, wallId: wall.id,
+          centerW: { ...this._doorLayout(wall, op).centerW },
+          origFlipLR: op.flipLR,
+          origFlipUD: op.flipUD,
         };
+        return true;
+      }
+    } else if (op.type !== 'maguchi' && this._openingRotateHandleHit(op, wall, sx, sy)) {
+      const g = this._openingRotateLayout(wall, op);
+      this.drag = {
+        kind: 'rotate-opening',
+        id: op.id,
+        wallId: wall.id,
+        centerW: g ? { ...g.centerW } : null,
+        origWallFaceSign: op.wallFaceSign ?? 1,
+      };
+      return true;
+    }
+    const end = this._openingHandleAt(op, wall, sx, sy);
+    if (end) {
+      this.drag = {
+        kind: 'resize-opening',
+        id: op.id,
+        wallId: wall.id,
+        end,
+        fixedStartMM: op.offsetMM - op.widthMM / 2,
+        fixedEndMM: op.offsetMM + op.widthMM / 2,
+        wallLenMM: Math.hypot(wall.end.x - wall.start.x, wall.end.z - wall.start.z),
+      };
+      return true;
+    }
+    if (this._openingHitDist(sx, sy, op, wall) <= 15
+      && !this._openingYieldsToFurniture(sx, sy, op, wall)) {
+      this._startMoveOpening(op, wall, sx, sy, w);
+      return true;
+    }
+    return false;
+  }
+
+  /** 選択中の家具：回転ハンドル → 移動 */
+  _startFurnitureDrag(id, sx, sy, w) {
+    const f = this._floorItem('furniture', id);
+    if (!f) return false;
+    if (this._furnitureRotateHandleHit(f, sx, sy)) {
+      this._startRotate('furniture', f);
+      return true;
+    }
+    if (this._furnitureScreenHit(sx, sy, f)) {
+      this._startMove('furniture', f, sx, sy, w);
+      return true;
+    }
+    return false;
+  }
+
+  /** 選択中の階段：回転ハンドル → 辺の平行移動 → 移動 */
+  _startStairDrag(id, sx, sy, w) {
+    const s = this._floorItem('stair', id);
+    if (!s) return false;
+    if (this._stairRotateHandleHit(s, sx, sy)) {
+      this._startRotate('stair', s);
+      return true;
+    }
+    const ei = this._stairEdgeAt(s, w);
+    if (ei >= 0) {
+      this.drag = {
+        kind: 'move-stair-edge',
+        id: s.id,
+        edgeIndex: ei,
+        startW: w,
+        orig: {
+          x: s.x, z: s.z,
+          widthMM: s.widthMM, depthMM: s.depthMM,
+          rotationDeg: s.rotationDeg || 0,
+        },
+      };
+      return true;
+    }
+    if (M.pointOnStair(w, s)) {
+      this._startMove('stair', s, sx, sy, w);
+      return true;
+    }
+    return false;
+  }
+
+  /** 選択中の追加壁：回転ハンドル → 端（長さの伸縮）→ 移動 */
+  _startPartitionDrag(id, sx, sy, w) {
+    const p = this._floorItem('partition', id);
+    if (!p) return false;
+    if (this._partitionRotateHandleHit(p, sx, sy)) {
+      this._startRotate('partition', p);
+      return true;
+    }
+    const end = this._partitionEndHandleAt(p, sx, sy);
+    if (end) {
+      this._startPartitionResize(p, end, w);
+      return true;
+    }
+    // 追加壁に付いた建具の上なら、建具の選択に譲る
+    if (this._partitionHitDist(sx, sy, p) <= 16 && this._openingAt(sx, sy)?.wallId !== p.id) {
+      this._startMove('partition', p, sx, sy, w);
+      return true;
+    }
+    return false;
+  }
+
+  /** 選択中の部屋：Shift+壁クリックで壁選択 → 頂点 → 辺 */
+  _startRoomDrag(id, e, sx, sy, w) {
+    const room = this._floor().rooms.find((r) => r.id === id);
+    if (!room) return false;
+    if (e.shiftKey) {
+      const wall = this._wallHitTest(sx, sy);
+      if (wall) {
+        this._selectWall(wall, true);
         this.draw();
-        return;
-      }
-      const furnRH = this._furnitureAtRotateHandle(sx, sy);
-      if (furnRH) {
-        this.ui.selection = { kind: 'furniture', id: furnRH.id };
-        this.hoverVertex = null;
-        this.hoverEdge = null;
-        this.hoverWallKey = null;
-        this.onUI();
-        this.drag = {
-          kind: 'rotate-furniture',
-          id: furnRH.id,
-          centerW: { x: furnRH.x, z: furnRH.z },
-          origRotationDeg: furnRH.rotationDeg || 0,
-        };
-        this.draw();
-        return;
-      }
-      const partRH = this._partitionAtRotateHandle(sx, sy);
-      if (partRH) {
-        this.ui.selection = { kind: 'partition', id: partRH.id };
-        this.hoverVertex = null;
-        this.hoverEdge = null;
-        this.hoverWallKey = null;
-        this.onUI();
-        this.drag = {
-          kind: 'rotate-partition',
-          id: partRH.id,
-          centerW: { x: partRH.x, z: partRH.z },
-          origRotationDeg: partRH.rotationDeg || 0,
-        };
-        this.draw();
-        return;
+        return true;
       }
     }
-
-    // Opening 選択中 → 端点ドラッグ（幅調整）→ 移動ドラッグ
-    if (this.ui.selection?.kind === 'opening') {
-      const flr = this._floor();
-      const op = (flr.openings || []).find((o) => o.id === this.ui.selection.id);
-      if (op) {
-        const wall = this._openingWallFor(flr, op);
-        if (wall && op.type === 'door') {
-          if (this._doorRotateHandleHit(op, wall, sx, sy)) {
-            const g = this._doorLayout(wall, op);
-            this.drag = {
-              kind: 'rotate-door', id: op.id, wallId: wall.id,
-              centerW: { ...g.centerW },
-              origFlipLR: op.flipLR,
-              origFlipUD: op.flipUD,
-            };
-            return;
-          }
-        }
-        if (wall && op.type !== 'door' && op.type !== 'maguchi'
-          && this._openingRotateHandleHit(op, wall, sx, sy)) {
-          const g = this._openingRotateLayout(wall, op);
-          this.drag = {
-            kind: 'rotate-opening',
-            id: op.id,
-            wallId: wall.id,
-            centerW: g ? { ...g.centerW } : null,
-            origWallFaceSign: op.wallFaceSign ?? 1,
-          };
-          return;
-        }
-        if (wall) {
-          const handle = this._openingHandleAt(op, wall, sx, sy);
-          if (handle) {
-            const lenMM = Math.hypot(wall.end.x - wall.start.x, wall.end.z - wall.start.z);
-            const oStart = op.offsetMM - op.widthMM / 2;
-            const oEnd = op.offsetMM + op.widthMM / 2;
-            this.drag = {
-              kind: 'resize-opening',
-              id: op.id,
-              wallId: wall.id,
-              end: handle,
-              fixedStartMM: oStart,
-              fixedEndMM: oEnd,
-              wallLenMM: lenMM,
-            };
-            return;
-          }
-        }
-        if (wall) {
-          if (this._openingHitDist(sx, sy, op, wall) <= 15
-            && !this._openingYieldsToFurniture(sx, sy, op, wall)) {
-            this.drag = {
-              kind: 'move-opening', id: op.id, wallId: wall.id,
-              startW: w, origOffset: op.offsetMM,
-              origWallId: op.wallId,
-              origWallEdgeKey: op.wallEdgeKey,
-              ...this._clickStartMeta(sx, sy),
-            };
-            return;
-          }
-        }
-      }
+    const vi = this._vertexHandleAt(room, sx, sy);
+    if (vi >= 0) {
+      this.drag = { kind: 'vertex', roomId: room.id, index: vi };
+      return true;
     }
-
-    // 家具選択中 → 回転ハンドル → 移動ドラッグ
-    if (this.ui.selection?.kind === 'furniture') {
-      const f = (this._floor().furniture || []).find((x) => x.id === this.ui.selection.id);
-      if (f) {
-        if (this._furnitureRotateHandleHit(f, sx, sy)) {
-          this.drag = {
-            kind: 'rotate-furniture',
-            id: f.id,
-            centerW: { x: f.x, z: f.z },
-            origRotationDeg: f.rotationDeg || 0,
-          };
-          return;
-        }
-        if (this._furnitureScreenHit(sx, sy, f)) {
-          this.drag = {
-            kind: 'move-furniture', id: f.id, startW: w, ox: f.x, oz: f.z,
-            ...this._clickStartMeta(sx, sy),
-          };
-          return;
-        }
-      }
+    const ei = this._edgeAt(room, w);
+    if (ei >= 0) {
+      const poly = room.polygon;
+      const idxB = (ei + 1) % poly.length;
+      this.drag = {
+        kind: 'move-edge',
+        roomId: room.id,
+        idxA: ei,
+        idxB,
+        startW: w,
+        origA: { ...poly[ei] },
+        origB: { ...poly[idxB] },
+      };
+      return true;
     }
+    return false;
+  }
 
-    // 階段選択中 → 回転ハンドル → 辺平行移動 → 移動ドラッグ
-    if (this.ui.selection?.kind === 'stair') {
-      const s = (this._floor().stairs || []).find((x) => x.id === this.ui.selection.id);
-      if (s) {
-        if (this._stairRotateHandleHit(s, sx, sy)) {
-          this.drag = {
-            kind: 'rotate-stair',
-            id: s.id,
-            centerW: { x: s.x, z: s.z },
-            origRotationDeg: s.rotationDeg || 0,
-          };
-          return;
-        }
-        const ei = this._stairEdgeAt(s, w);
-        if (ei >= 0) {
-          this.drag = {
-            kind: 'move-stair-edge',
-            id: s.id,
-            edgeIndex: ei,
-            startW: w,
-            orig: {
-              x: s.x, z: s.z,
-              widthMM: s.widthMM, depthMM: s.depthMM,
-              rotationDeg: s.rotationDeg || 0,
-            },
-          };
-          return;
-        }
-        if (M.pointOnStair(w, s)) {
-          this.drag = {
-            kind: 'move-stair', id: s.id, startW: w, ox: s.x, oz: s.z,
-            ...this._clickStartMeta(sx, sy),
-          };
-          return;
-        }
-      }
-    }
-
-    // 追加壁選択中 → 回転ハンドル → 移動ドラッグ
-    if (this.ui.selection?.kind === 'partition') {
-      const p = (this._floor().partitions || []).find((x) => x.id === this.ui.selection.id);
-      if (p) {
-        if (this._partitionRotateHandleHit(p, sx, sy)) {
-          this.drag = {
-            kind: 'rotate-partition',
-            id: p.id,
-            centerW: { x: p.x, z: p.z },
-            origRotationDeg: p.rotationDeg || 0,
-          };
-          return;
-        }
-        const end = this._partitionEndHandleAt(p, sx, sy);
-        if (end) {
-          this._startPartitionResize(p, end, w);
-          return;
-        }
-        if (this._partitionHitDist(sx, sy, p) <= 16 && this._openingAt(sx, sy)?.wallId !== p.id) {
-          this.drag = {
-            kind: 'move-partition', id: p.id, startW: w, ox: p.x, oz: p.z,
-            ...this._clickStartMeta(sx, sy),
-          };
-          return;
-        }
-      }
-    }
-
-    // 部屋選択中 → Shift+壁クリックで壁選択 / 頂点・辺ドラッグ
-    if (this.ui.selection?.kind === 'room') {
-      const room = this._floor().rooms.find((r) => r.id === this.ui.selection.id);
-      if (room) {
-        if (e.shiftKey) {
-          const wall = this._wallHitTest(sx, sy);
-          if (wall) {
-            this._selectWall(wall, true);
-            this.draw();
-            return;
-          }
-        }
-        const vi = this._vertexHandleAt(room, sx, sy);
-        if (vi >= 0) {
-          this.drag = { kind: 'vertex', roomId: room.id, index: vi };
-          return;
-        }
-        const ei = this._edgeAt(room, w);
-        if (ei >= 0) {
-          const poly = room.polygon;
-          this.drag = {
-            kind: 'move-edge',
-            roomId: room.id,
-            idxA: ei,
-            idxB: (ei + 1) % poly.length,
-            startW: w,
-            origA: { ...poly[ei] },
-            origB: { ...poly[(ei + 1) % poly.length] },
-          };
-          return;
-        }
-      }
-    }
-
-    // 敷地選択中 → 頂点・辺ドラッグ（壁など他の要素より優先）
-    if (this.ui.selection?.kind === 'site' && this._siteStartDrag(sx, sy, w)) return;
-
+  /** ポインタの下にあるものを選び、そのままドラッグを始める。何もなければ範囲選択を始める */
+  _pickAndStartDrag(e, sx, sy, w) {
     const opPick = this._openingAt(sx, sy);
     const hit = opPick
       ? { kind: 'opening', id: opPick.id }
       : this._hitTest(w, sx, sy);
     // Shift+クリック → 部屋・家具・階段・追加壁を複数選択に足す / 外す
-    if (e.shiftKey && tool === 'select' && hit && GROUP_KINDS.has(hit.kind)) {
+    if (e.shiftKey && hit && GROUP_KINDS.has(hit.kind)) {
       this._toggleGroupItem(hit);
-      this.hoverVertex = null;
-      this.hoverEdge = null;
-      this.hoverWallKey = null;
+      this._clearHover();
       this.onUI();
       this.draw();
       return;
@@ -1080,96 +1063,53 @@ export class Editor2D {
     }
     if (hit?.kind === 'wall') {
       this._selectWall(hit.wall, e.shiftKey);
-      this.hoverVertex = null;
-      this.hoverEdge = null;
+      this._clearHover();
       this.hoverWallKey = M.wallEdgeKeyFromWall(hit.wall);
       this.onUI();
       this.draw();
       return;
     }
     this.ui.selection = hit;
-    this.hoverVertex = null;
-    this.hoverEdge = null;
-    this.hoverWallKey = null;
+    this._clearHover();
     this.onUI();
     if (hit) {
-      if (hit.kind === 'furniture') {
-        const f = this._floor().furniture.find((x) => x.id === hit.id);
-        if (f) {
-          if (this._furnitureRotateHandleHit(f, sx, sy)) {
-            this.drag = {
-              kind: 'rotate-furniture',
-              id: f.id,
-              centerW: { x: f.x, z: f.z },
-              origRotationDeg: f.rotationDeg || 0,
-            };
-          } else {
-            this.drag = {
-              kind: 'move-furniture', id: hit.id, startW: w, ox: f.x, oz: f.z,
-              ...this._clickStartMeta(sx, sy),
-            };
-          }
-        }
-      } else if (hit.kind === 'stair') {
-        const s = (this._floor().stairs || []).find((x) => x.id === hit.id);
-        if (s) {
-          if (this._stairRotateHandleHit(s, sx, sy)) {
-            this.drag = {
-              kind: 'rotate-stair',
-              id: s.id,
-              centerW: { x: s.x, z: s.z },
-              origRotationDeg: s.rotationDeg || 0,
-            };
-          } else {
-            this.drag = {
-              kind: 'move-stair', id: hit.id, startW: w, ox: s.x, oz: s.z,
-              ...this._clickStartMeta(sx, sy),
-            };
-          }
-        }
-      } else if (hit.kind === 'partition') {
-        const p = (this._floor().partitions || []).find((x) => x.id === hit.id);
-        if (p) {
-          if (this._partitionRotateHandleHit(p, sx, sy)) {
-            this.drag = {
-              kind: 'rotate-partition',
-              id: p.id,
-              centerW: { x: p.x, z: p.z },
-              origRotationDeg: p.rotationDeg || 0,
-            };
-          } else {
-            this.drag = {
-              kind: 'move-partition', id: hit.id, startW: w, ox: p.x, oz: p.z,
-              ...this._clickStartMeta(sx, sy),
-            };
-          }
-        }
-      } else if (hit.kind === 'opening') {
-        const op = (this._floor().openings || []).find((x) => x.id === hit.id);
-        const wall = op ? this._openingWallFor(this._floor(), op) : null;
-        if (op && wall) {
-          this.drag = {
-            kind: 'move-opening', id: hit.id, wallId: wall.id,
-            startW: w, origOffset: op.offsetMM,
-            origWallId: op.wallId,
-            origWallEdgeKey: op.wallEdgeKey,
-            ...this._clickStartMeta(sx, sy),
-          };
-        }
-      } else if (hit.kind === 'room') {
-        this.drag = { kind: 'move-room', id: hit.id, startW: w };
-      } else if (hit.kind === 'site') {
-        this._siteStartDrag(sx, sy, w);
-      }
-    } else if (tool === 'select') {
+      this._startDragOnHit(hit, sx, sy, w);
+    } else {
       this.drag = {
         kind: 'marquee',
         sx, sy, ex: sx, ey: sy,
         additive: e.shiftKey,
       };
-      if (!e.shiftKey) this.ui.selection = null;
     }
     this.draw();
+  }
+
+  /** いま選んだもののドラッグを始める（回転ハンドルの上なら回転） */
+  _startDragOnHit(hit, sx, sy, w) {
+    if (hit.kind === 'room') {
+      this.drag = { kind: 'move-room', id: hit.id, startW: w };
+      return;
+    }
+    if (hit.kind === 'site') {
+      this._siteStartDrag(sx, sy, w);
+      return;
+    }
+    if (hit.kind === 'opening') {
+      const floor = this._floor();
+      const op = (floor.openings || []).find((x) => x.id === hit.id);
+      const wall = op ? this._openingWallFor(floor, op) : null;
+      if (wall) this._startMoveOpening(op, wall, sx, sy, w);
+      return;
+    }
+    const item = this._floorItem(hit.kind, hit.id);
+    if (!item) return;
+    const onHandle = {
+      furniture: () => this._furnitureRotateHandleHit(item, sx, sy),
+      stair: () => this._stairRotateHandleHit(item, sx, sy),
+      partition: () => this._partitionRotateHandleHit(item, sx, sy),
+    }[hit.kind]();
+    if (onHandle) this._startRotate(hit.kind, item);
+    else this._startMove(hit.kind, item, sx, sy, w);
   }
 
   _onMove(e) {
