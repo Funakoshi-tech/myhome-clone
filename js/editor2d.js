@@ -11,6 +11,7 @@ import { drawBicycle2d } from './bicycleDraw2d.js';
 import { drawTrike2d } from './trikeDraw2d.js';
 import { drawPlant2d } from './plantDraw2d.js';
 import { drawChest2d } from './chestDraw2d.js';
+import { drawColorBox2d } from './colorBoxDraw2d.js';
 import { drawVacuum2d } from './vacuumDraw2d.js';
 import { drawPiano2d } from './pianoDraw2d.js';
 import { drawPool2d } from './poolDraw2d.js';
@@ -4651,6 +4652,8 @@ export class Editor2D {
       drawTrike2d(ctx, cat.procedural.slice(6), sc, f, hw, hd);
     } else if (cat?.procedural === 'chest') {
       drawChest2d(ctx, sc, f, hw, hd);
+    } else if (cat?.procedural === 'colorbox') {
+      drawColorBox2d(ctx, sc, f, hw, hd);
     } else if (cat?.procedural === 'vacuum') {
       drawVacuum2d(ctx, sc, f, hw, hd);
     } else if (cat?.procedural === 'piano') {

@@ -17,6 +17,7 @@ import { buildBicycle3d } from './bicycleModel3d.js';
 import { buildTrike3d } from './trikeModel3d.js';
 import { buildPlant3d } from './plantModel3d.js';
 import { buildChest3d } from './chestModel3d.js';
+import { buildColorBox3d } from './colorBoxModel3d.js';
 import { buildVacuum3d } from './vacuumModel3d.js';
 import { buildPiano3d } from './pianoModel3d.js';
 import { buildPool3d } from './poolModel3d.js';
@@ -1426,6 +1427,10 @@ export class Viewer3D {
     }
     if (cat?.procedural === 'chest') {
       group.add(buildChest3d(f));
+      return group;
+    }
+    if (cat?.procedural === 'colorbox') {
+      group.add(buildColorBox3d(f));
       return group;
     }
     if (cat?.procedural === 'vacuum') {
